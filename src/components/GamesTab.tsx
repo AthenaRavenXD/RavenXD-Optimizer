@@ -59,24 +59,31 @@ export const GamesTab: React.FC<GamesTabProps> = ({
   const [isAiCoachOpen, setIsAiCoachOpen] = useState(false);
   const [configTargetGame, setConfigTargetGame] = useState<GameItem | null>(null);
   const [launchingGame, setLaunchingGame] = useState<GameItem | null>(null);
-  const [installedMap, setInstalledMap] = useState<Record<string, boolean>>({});
+  const [installedMap, setInstalledMap] = useState<Record<string, true>>({});
 
   useEffect(() => {
+    if (!Capacitor.isNativePlatform()) {
+      setInstalledMap({});
+      return;
+    }
+
+    let cancelled = false;
     const checkInstalledGames = async () => {
-      if (!Capacitor.isNativePlatform()) return;
-      const results: Record<string, boolean> = {};
+      const results: Record<string, true> = {};
       for (const g of games) {
         try {
           const { value } = await AppLauncher.canOpenUrl({ url: g.packageName });
-          results[g.id] = value;
+          if (value) results[g.id] = true;
         } catch (error) {
           console.warn(`Unable to check whether ${g.name} is installed.`, error);
-          results[g.id] = false;
         }
       }
-      setInstalledMap(results);
+      if (!cancelled) setInstalledMap(results);
     };
-    checkInstalledGames();
+    void checkInstalledGames();
+    return () => {
+      cancelled = true;
+    };
   }, [games]);
 
   const customProfiles = profiles.filter((p) => p.isCustom);
@@ -212,7 +219,7 @@ export const GamesTab: React.FC<GamesTabProps> = ({
         <div className="space-y-2">
           {games.map((game) => {
             const Icon = getIconForType(game.iconType);
-            const isInstalled = installedMap[game.id] ?? game.installed;
+            const isInstalled = installedMap[game.id] === true;
             return (
               <div
                 key={game.id}
