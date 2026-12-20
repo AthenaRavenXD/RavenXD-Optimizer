@@ -3,6 +3,7 @@ import { Zap, ShieldCheck, Crosshair, ArrowLeft, ExternalLink, Play } from 'luci
 import { AppLauncher } from '@capacitor/app-launcher';
 import { Capacitor } from '@capacitor/core';
 import { GameItem, SensitivityProfile, LivePerformanceMetrics } from '../types';
+import { attemptGameLaunch } from '../utils/gameLaunch';
 
 interface GameLaunchSimulationModalProps {
   isOpen: boolean;
@@ -27,7 +28,7 @@ export const GameLaunchSimulationModal: React.FC<GameLaunchSimulationModalProps>
   const [gameHits, setGameHits] = useState(0);
   const [targetPos, setTargetPos] = useState({ x: 50, y: 50 });
   const [launchStatus, setLaunchStatus] = useState<string>('');
-  const [gameInstalled, setGameInstalled] = useState<boolean | null>(null);
+  const [launchFailed, setLaunchFailed] = useState(false);
 
   const steps = [
     'Scanning game package integrity...',
@@ -39,28 +40,35 @@ export const GameLaunchSimulationModal: React.FC<GameLaunchSimulationModalProps>
   ];
 
   const launchNativeGame = async (targetGame: GameItem) => {
+    setLaunchFailed(false);
+    setLaunchStatus(`Trying to open ${targetGame.name}...`);
+
     try {
       if (!Capacitor.isNativePlatform()) {
-        setGameInstalled(null);
+        setLaunchFailed(true);
         setLaunchStatus('Install the Android app to launch games from RavenXD.');
         return;
       }
 
-      const { value: isInstalled } = await AppLauncher.canOpenUrl({ url: targetGame.packageName });
-      setGameInstalled(isInstalled);
-      if (!isInstalled) {
-        setLaunchStatus(`${targetGame.name} is not installed — Practice Arena ready.`);
+      const result = await attemptGameLaunch(targetGame.packageName, AppLauncher);
+      if (result.completed) {
+        setLaunchStatus(`Android opened ${targetGame.name}.`);
         return;
       }
 
-      setLaunchStatus(`Opening ${targetGame.name}...`);
-      const { completed } = await AppLauncher.openUrl({ url: targetGame.packageName });
-      if (!completed) {
-        setLaunchStatus(`Android couldn't open ${targetGame.name}. Try again or open its app details.`);
+      setLaunchFailed(true);
+      if (result.diagnosticError) {
+        console.warn(`Unable to check ${targetGame.name} package visibility after launch failed.`, result.diagnosticError);
       }
+      setLaunchStatus(
+        result.packageAvailable
+          ? `Android couldn't open ${targetGame.name}, although its package is visible. Retry or open its Google Play listing.`
+          : `Android couldn't confirm that ${targetGame.name} opened. It may still be installed. Retry or open its Google Play listing.`
+      );
     } catch (error) {
       console.error(`Unable to launch ${targetGame.name}.`, error);
-      setLaunchStatus(`Unable to launch ${targetGame.name}. Check that it is installed, then try again.`);
+      setLaunchFailed(true);
+      setLaunchStatus(`Android couldn't start ${targetGame.name}. It may still be installed. Retry or open its Google Play listing.`);
     }
   };
 
@@ -70,7 +78,7 @@ export const GameLaunchSimulationModal: React.FC<GameLaunchSimulationModalProps>
       setStepIndex(0);
       setGameHits(0);
       setLaunchStatus('');
-      setGameInstalled(null);
+      setLaunchFailed(false);
       const effectiveSpeed = game?.overrides?.pointerSpeed ?? profile?.pointerSpeed ?? 75;
       setQuickSpeed(effectiveSpeed);
 
@@ -115,13 +123,6 @@ export const GameLaunchSimulationModal: React.FC<GameLaunchSimulationModalProps>
     window.open(webStoreUrl, '_blank', 'noopener,noreferrer');
   };
 
-  const handleGameAction = () => {
-    if (gameInstalled) {
-      void launchNativeGame(game);
-    } else {
-      void handleOpenStore();
-    }
-  };
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#07070C] text-white select-none animate-fadeIn">
       {phase === 'optimizing' ? (
@@ -157,7 +158,10 @@ export const GameLaunchSimulationModal: React.FC<GameLaunchSimulationModalProps>
         </div>
       ) : (
         <div className="flex-1 flex flex-col relative overflow-hidden bg-gradient-to-b from-[#0e111a] via-[#090b10] to-[#040508]">
-          <div className="p-3 bg-black/60 backdrop-blur border-b border-white/10 flex items-center justify-between z-20">
+          <div
+            className="p-3 bg-black/60 backdrop-blur border-b border-white/10 flex items-center justify-between z-20"
+            style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}
+          >
             <button
               onClick={onClose}
               className="flex items-center gap-1.5 text-xs font-gamer font-bold tracking-wider text-slate-300 hover:text-white bg-white/10 px-3 py-1.5 rounded-lg"
@@ -199,17 +203,22 @@ export const GameLaunchSimulationModal: React.FC<GameLaunchSimulationModalProps>
               <div>
                 {launchStatus || `Profile "${profile?.name || 'Pro Profile'}" active!`}
               </div>
-              <button
-                onClick={handleGameAction}
-                className="inline-flex items-center gap-1.5 text-[11px] font-gamer font-bold text-cyan-400 hover:text-cyan-300 bg-cyan-950/40 border border-cyan-500/30 px-3 py-1 rounded-lg"
-              >
-                {gameInstalled ? <Play className="w-3.5 h-3.5" /> : <ExternalLink className="w-3.5 h-3.5" />}
-                {gameInstalled ? `OPEN ${game.name.toUpperCase()}` : 'INSTALL / OPEN IN GOOGLE PLAY'}
-              </button>
+              {launchFailed && (
+                <button
+                  onClick={handleOpenStore}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-gamer font-bold text-cyan-400 hover:text-cyan-300 bg-cyan-950/40 border border-cyan-500/30 px-3 py-1 rounded-lg"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  OPEN GOOGLE PLAY LISTING
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="absolute top-14 right-3 z-30 w-64 bg-[#12121A]/95 border border-cyan-500/40 rounded-xl p-2.5 shadow-2xl backdrop-blur ring-1 ring-white/10 space-y-2">
+          <div
+            className="absolute right-3 z-30 w-64 bg-[#12121A]/95 border border-cyan-500/40 rounded-xl p-2.5 shadow-2xl backdrop-blur ring-1 ring-white/10 space-y-2"
+            style={{ top: 'calc(3.5rem + env(safe-area-inset-top, 0px))' }}
+          >
             <div className="flex items-center justify-between border-b border-white/10 pb-1 text-[11px] font-gamer font-bold text-cyan-300">
               <span className="flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
