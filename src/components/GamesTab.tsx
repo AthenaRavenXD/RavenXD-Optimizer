@@ -69,7 +69,8 @@ export const GamesTab: React.FC<GamesTabProps> = ({
         try {
           const { value } = await AppLauncher.canOpenUrl({ url: g.packageName });
           results[g.id] = value;
-        } catch {
+        } catch (error) {
+          console.warn(`Unable to check whether ${g.name} is installed.`, error);
           results[g.id] = false;
         }
       }

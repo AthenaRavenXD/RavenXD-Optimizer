@@ -27,6 +27,7 @@ export const GameLaunchSimulationModal: React.FC<GameLaunchSimulationModalProps>
   const [gameHits, setGameHits] = useState(0);
   const [targetPos, setTargetPos] = useState({ x: 50, y: 50 });
   const [launchStatus, setLaunchStatus] = useState<string>('');
+  const [gameInstalled, setGameInstalled] = useState<boolean | null>(null);
 
   const steps = [
     'Scanning game package integrity...',
@@ -39,17 +40,27 @@ export const GameLaunchSimulationModal: React.FC<GameLaunchSimulationModalProps>
 
   const launchNativeGame = async (targetGame: GameItem) => {
     try {
-      if (Capacitor.isNativePlatform()) {
-        const { value } = await AppLauncher.canOpenUrl({ url: targetGame.packageName });
-        if (value) {
-          setLaunchStatus(`Opening ${targetGame.name}...`);
-          await AppLauncher.openUrl({ url: targetGame.packageName });
-          return;
-        }
+      if (!Capacitor.isNativePlatform()) {
+        setGameInstalled(null);
+        setLaunchStatus('Install the Android app to launch games from RavenXD.');
+        return;
       }
-      setLaunchStatus('Game not installed on device — Practice Arena ready!');
-    } catch {
-      setLaunchStatus('Switched to Practice Arena mode');
+
+      const { value: isInstalled } = await AppLauncher.canOpenUrl({ url: targetGame.packageName });
+      setGameInstalled(isInstalled);
+      if (!isInstalled) {
+        setLaunchStatus(`${targetGame.name} is not installed — Practice Arena ready.`);
+        return;
+      }
+
+      setLaunchStatus(`Opening ${targetGame.name}...`);
+      const { completed } = await AppLauncher.openUrl({ url: targetGame.packageName });
+      if (!completed) {
+        setLaunchStatus(`Android couldn't open ${targetGame.name}. Try again or open its app details.`);
+      }
+    } catch (error) {
+      console.error(`Unable to launch ${targetGame.name}.`, error);
+      setLaunchStatus(`Unable to launch ${targetGame.name}. Check that it is installed, then try again.`);
     }
   };
 
@@ -59,6 +70,7 @@ export const GameLaunchSimulationModal: React.FC<GameLaunchSimulationModalProps>
       setStepIndex(0);
       setGameHits(0);
       setLaunchStatus('');
+      setGameInstalled(null);
       const effectiveSpeed = game?.overrides?.pointerSpeed ?? profile?.pointerSpeed ?? 75;
       setQuickSpeed(effectiveSpeed);
 
@@ -68,7 +80,7 @@ export const GameLaunchSimulationModal: React.FC<GameLaunchSimulationModalProps>
             clearInterval(interval);
             setTimeout(() => {
               setPhase('in_game');
-              launchNativeGame(game);
+              void launchNativeGame(game);
             }, 450);
             return prev;
           }
@@ -92,11 +104,22 @@ export const GameLaunchSimulationModal: React.FC<GameLaunchSimulationModalProps>
   };
 
   const handleOpenStore = async () => {
-        const storeUrl = `market://details?id=${game.packageName}`;
+    const storeUrl = `market://details?id=${game.packageName}`;
+    const webStoreUrl = `https://play.google.com/store/apps/details?id=${game.packageName}`;
     try {
-      await AppLauncher.openUrl({ url: storeUrl });
-    } catch {
-      window.open(storeUrl, '_blank');
+      const { completed } = await AppLauncher.openUrl({ url: storeUrl });
+      if (completed) return;
+    } catch (error) {
+      console.warn(`Unable to open the Play Store app for ${game.name}.`, error);
+    }
+    window.open(webStoreUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleGameAction = () => {
+    if (gameInstalled) {
+      void launchNativeGame(game);
+    } else {
+      void handleOpenStore();
     }
   };
   return (
@@ -177,11 +200,11 @@ export const GameLaunchSimulationModal: React.FC<GameLaunchSimulationModalProps>
                 {launchStatus || `Profile "${profile?.name || 'Pro Profile'}" active!`}
               </div>
               <button
-                onClick={handleOpenStore}
+                onClick={handleGameAction}
                 className="inline-flex items-center gap-1.5 text-[11px] font-gamer font-bold text-cyan-400 hover:text-cyan-300 bg-cyan-950/40 border border-cyan-500/30 px-3 py-1 rounded-lg"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
-                INSTALL / OPEN IN GOOGLE PLAY
+                {gameInstalled ? <Play className="w-3.5 h-3.5" /> : <ExternalLink className="w-3.5 h-3.5" />}
+                {gameInstalled ? `OPEN ${game.name.toUpperCase()}` : 'INSTALL / OPEN IN GOOGLE PLAY'}
               </button>
             </div>
           </div>
