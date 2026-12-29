@@ -11,8 +11,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.os.BatteryManager;
-import android.os.Build;
-import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Base64;
 
@@ -22,6 +20,8 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+
+import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.BufferedReader;
@@ -36,7 +36,7 @@ import rikka.shizuku.Shizuku;
 public class RavenNativePlugin extends Plugin {
     @PluginMethod
     public void getInstalledGames(PluginCall call) {
-        JSArray selectedArray = call.getArray("selectedPackages", new JSArray());
+        JSArray selectedArray = call.getArray("selectedPackages");
         Set<String> selectedPackages = new HashSet<>();
         if (selectedArray != null) {
             for (int i = 0; i < selectedArray.length(); i++) {
@@ -141,13 +141,13 @@ public class RavenNativePlugin extends Plugin {
 
         JSObject response = new JSObject();
         response.put("batteryTemperatureCelsius",
-                temperatureTenths >= 0 ? temperatureTenths / 10.0 : JSONObjectNull.VALUE);
-        response.put("batteryLevelPercent", batteryLevel >= 0 ? batteryLevel : JSONObjectNull.VALUE);
+                temperatureTenths >= 0 ? temperatureTenths / 10.0 : JSONObject.NULL);
+        response.put("batteryLevelPercent", batteryLevel >= 0 ? batteryLevel : JSONObject.NULL);
         response.put("availableRamBytes", memoryInfo.availMem);
         response.put("totalRamBytes", memoryInfo.totalMem);
         response.put("ramUsagePercent", memoryInfo.totalMem > 0
                 ? ((memoryInfo.totalMem - memoryInfo.availMem) * 100.0 / memoryInfo.totalMem)
-                : JSONObjectNull.VALUE);
+                : JSONObject.NULL);
         response.put("source", "android");
         call.resolve(response);
     }
@@ -224,9 +224,5 @@ public class RavenNativePlugin extends Plugin {
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, output);
         bitmap.recycle();
         return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP);
-    }
-
-    private static final class JSONObjectNull {
-        static final Object VALUE = null;
     }
 }

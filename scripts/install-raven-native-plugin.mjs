@@ -1,5 +1,5 @@
-import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 
 const root = process.cwd();
 const androidRoot = resolve(root, 'android');
@@ -66,16 +66,13 @@ if (!activity.includes('registerPlugin(RavenNativePlugin')) {
     activity = activity.replace(packageLine[0], packageLine[0] + '\n\n' + importLine);
   }
 
-  const registration = isKotlin
-    ? 'registerPlugin(RavenNativePlugin::class.java)'
-    : 'registerPlugin(RavenNativePlugin.class);';
-
   const superCall = isKotlin
     ? /super\.onCreate\(savedInstanceState\)/
     : /super\.onCreate\(savedInstanceState\);/;
-
   if (superCall.test(activity)) {
-    activity = activity.replace(superCall, registration + '\n        ' + '$&');
+    activity = activity.replace(superCall, (match) => (isKotlin
+      ? 'registerPlugin(RavenNativePlugin::class.java)\n        ' + match
+      : 'registerPlugin(RavenNativePlugin.class);\n        ' + match));
   } else {
     const classOpen = activity.indexOf('{');
     if (classOpen < 0) throw new Error('Could not locate MainActivity class body.');
