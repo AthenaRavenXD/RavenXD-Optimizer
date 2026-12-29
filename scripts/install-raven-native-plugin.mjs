@@ -19,6 +19,7 @@ await writeFile(pluginPath, sourceTemplate.replaceAll('{{PACKAGE}}', appId));
 
 let manifest = await readFile(manifestPath, 'utf8');
 if (!manifest.includes('android.permission.QUERY_ALL_PACKAGES')) {
+  if (!/<application\b/.test(manifest)) throw new Error('Could not locate application tag in AndroidManifest.xml.');
   manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />\n\n    <application');
 }
 if (!manifest.includes('moe.shizuku.privileged.api')) {
@@ -30,24 +31,32 @@ if (!manifest.includes('moe.shizuku.privileged.api')) {
   }
 }
 if (!manifest.includes('rikka.shizuku.ShizukuProvider')) {
-  const provider = `
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="${applicationId}.shizuku"
-            android:enabled="true"
-            android:exported="true"
-            android:multiprocess="false"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />`;
+  const provider = [
+    '        <provider',
+    '            android:name="rikka.shizuku.ShizukuProvider"',
+    '            android:authorities="\${applicationId}.shizuku"',
+    '            android:enabled="true"',
+    '            android:exported="true"',
+    '            android:multiprocess="false"',
+    '            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />',
+  ].join('\n');
   if (!manifest.includes('</application>')) throw new Error('Could not locate application closing tag in AndroidManifest.xml.');
-  manifest = manifest.replace('</application>', provider + '\\n    </application>');
+  manifest = manifest.replace('</application>', provider + '\n    </application>');
 }
 await writeFile(manifestPath, manifest);
 
 let gradle = await readFile(appGradlePath, 'utf8');
+const dependencies = /dependencies\s*\{/;
+if (!dependencies.test(gradle)) throw new Error('Could not locate dependencies block in android/app/build.gradle.');
+const dependencyLines = [];
 if (!gradle.includes('dev.rikka.shizuku:api:')) {
-  const dependencies = /dependencies\s*\{/;
-  if (!dependencies.test(gradle)) throw new Error('Could not locate dependencies block in android/app/build.gradle.');
-  gradle = gradle.replace(dependencies, (match) => match + '\n    implementation "dev.rikka.shizuku:api:13.1.5"');
+  dependencyLines.push('    implementation "dev.rikka.shizuku:api:13.1.5"');
+}
+if (!gradle.includes('dev.rikka.shizuku:provider:')) {
+  dependencyLines.push('    implementation "dev.rikka.shizuku:provider:13.1.5"');
+}
+if (dependencyLines.length > 0) {
+  gradle = gradle.replace(dependencies, (match) => match + '\n' + dependencyLines.join('\n'));
   await writeFile(appGradlePath, gradle);
 }
 
@@ -64,14 +73,14 @@ async function findMainActivities(directory) {
 const javaRoot = join(androidRoot, 'app/src/main/java');
 const activities = await findMainActivities(javaRoot);
 if (activities.length !== 1) {
-  throw new Error(`Expected exactly one generated MainActivity.java/kt, found ${activities.length}.`);
+  throw new Error(\`Expected exactly one generated MainActivity.java/kt, found \${activities.length}.\`);
 }
 
 const activityPath = activities[0];
 let activity = await readFile(activityPath, 'utf8');
 if (!activity.includes('registerPlugin(RavenNativePlugin')) {
   const isKotlin = activityPath.endsWith('.kt');
-  const importLine = `import ${appId}.RavenNativePlugin`;
+  const importLine = \`import \${appId}.RavenNativePlugin\`;
   if (!activity.includes(importLine)) {
     const packageLine = activity.match(/^package\s+[^\n]+/m);
     if (!packageLine) throw new Error('MainActivity is missing its package declaration.');
@@ -96,4 +105,4 @@ if (!activity.includes('registerPlugin(RavenNativePlugin')) {
   await writeFile(activityPath, activity);
 }
 
-console.log(`Installed RavenNative into generated Android project for ${appId}.`);
+console.log(\`Installed RavenNative into generated Android project for \${appId}.\`);
