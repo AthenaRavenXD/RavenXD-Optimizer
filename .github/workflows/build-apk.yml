@@ -37,6 +37,9 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
+      - name: TypeScript validation
+        run: npm run lint
+
       - name: Build Web App
         run: npm run build
 
@@ -47,6 +50,7 @@ jobs:
           fi
           npx cap sync android
           node scripts/add-android-game-queries.mjs
+          node scripts/install-raven-native-plugin.mjs
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
