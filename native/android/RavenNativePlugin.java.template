@@ -1,0 +1,228 @@
+package {{PACKAGE}};
+
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.os.BatteryManager;
+import android.os.SystemClock;
+import android.util.Base64;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import rikka.shizuku.Shizuku;
+
+@CapacitorPlugin(name = "RavenNative")
+public class RavenNativePlugin extends Plugin {
+    @PluginMethod
+    public void getInstalledGames(PluginCall call) {
+        JSArray selectedArray = call.getArray("selectedPackages");
+        Set<String> selectedPackages = new HashSet<>();
+        if (selectedArray != null) {
+            for (int i = 0; i < selectedArray.length(); i++) {
+                String packageName = selectedArray.optString(i, "");
+                if (packageName != null && !packageName.trim().isEmpty()) {
+                    selectedPackages.add(packageName.trim());
+                }
+            }
+        }
+
+        PackageManager packageManager = getContext().getPackageManager();
+        Set<String> gamePackages = new HashSet<>(selectedPackages);
+
+        try {
+            List<ApplicationInfo> applications = packageManager.getInstalledApplications(PackageManager.GET_META_DATA);
+            for (ApplicationInfo application : applications) {
+                if ((application.flags & ApplicationInfo.FLAG_IS_GAME) != 0) {
+                    gamePackages.add(application.packageName);
+                }
+            }
+        } catch (Exception exception) {
+            call.reject("Unable to query installed applications", exception);
+            return;
+        }
+
+        Intent gameIntent = new Intent(Intent.ACTION_MAIN);
+        gameIntent.addCategory("android.intent.category.GAME");
+        try {
+            List<ResolveInfo> gameActivities = packageManager.queryIntentActivities(gameIntent, 0);
+            for (ResolveInfo resolveInfo : gameActivities) {
+                if (resolveInfo.activityInfo != null) {
+                    gamePackages.add(resolveInfo.activityInfo.packageName);
+                }
+            }
+        } catch (Exception ignored) {
+            // FLAG_IS_GAME and user-selected packages remain available if category queries fail.
+        }
+
+        JSArray result = new JSArray();
+        for (String packageName : gamePackages) {
+            try {
+                ApplicationInfo application = packageManager.getApplicationInfo(packageName, 0);
+                JSObject game = new JSObject();
+                game.put("packageName", application.packageName);
+                game.put("appName", packageManager.getApplicationLabel(application).toString());
+                game.put("icon", encodeIcon(packageManager.getApplicationIcon(application)));
+                result.put(game);
+            } catch (PackageManager.NameNotFoundException ignored) {
+                // A selected package may have been uninstalled since it was selected.
+            } catch (Exception ignored) {
+                // Skip an app whose icon or metadata cannot be loaded.
+            }
+        }
+
+        JSObject response = new JSObject();
+        response.put("games", result);
+        call.resolve(response);
+    }
+
+    @PluginMethod
+    public void launchGame(PluginCall call) {
+        String packageName = call.getString("packageName");
+        if (packageName == null || packageName.trim().isEmpty()) {
+            call.reject("A valid packageName is required");
+            return;
+        }
+
+        try {
+            Intent launchIntent = getContext().getPackageManager().getLaunchIntentForPackage(packageName.trim());
+            if (launchIntent == null) {
+                call.reject("No launchable activity was found for " + packageName);
+                return;
+            }
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(launchIntent);
+            JSObject response = new JSObject();
+            response.put("launched", true);
+            response.put("packageName", packageName.trim());
+            call.resolve(response);
+        } catch (Exception exception) {
+            call.reject("Unable to launch " + packageName, exception);
+        }
+    }
+
+    @PluginMethod
+    public void getDeviceTelemetry(PluginCall call) {
+        Context context = getContext();
+        Intent batteryIntent = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+
+        int temperatureTenths = batteryIntent == null ? -1
+                : batteryIntent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1);
+        int level = batteryIntent == null ? -1 : batteryIntent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = batteryIntent == null ? -1 : batteryIntent.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        double batteryLevel = (level >= 0 && scale > 0) ? (level * 100.0 / scale) : -1.0;
+
+        ActivityManager activityManager =
+                (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo memoryInfo = new ActivityManager.MemoryInfo();
+        if (activityManager != null) {
+            activityManager.getMemoryInfo(memoryInfo);
+        }
+
+        JSObject response = new JSObject();
+        response.put("batteryTemperatureCelsius",
+                temperatureTenths >= 0 ? temperatureTenths / 10.0 : JSONObject.NULL);
+        response.put("batteryLevelPercent", batteryLevel >= 0 ? batteryLevel : JSONObject.NULL);
+        response.put("availableRamBytes", memoryInfo.availMem);
+        response.put("totalRamBytes", memoryInfo.totalMem);
+        response.put("ramUsagePercent", memoryInfo.totalMem > 0
+                ? ((memoryInfo.totalMem - memoryInfo.availMem) * 100.0 / memoryInfo.totalMem)
+                : JSONObject.NULL);
+        response.put("source", "android");
+        call.resolve(response);
+    }
+
+    @PluginMethod
+    public void checkPrivilegeMode(PluginCall call) {
+        new Thread(() -> {
+            String mode = "standard";
+            if (hasUsableRoot()) {
+                mode = "root";
+            } else {
+                try {
+                    if (Shizuku.pingBinder()
+                            && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                        mode = "shizuku";
+                    }
+                } catch (Exception ignored) {
+                    mode = "standard";
+                }
+            }
+            JSObject response = new JSObject();
+            response.put("mode", mode);
+            call.resolve(response);
+        }).start();
+    }
+
+    private boolean hasUsableRoot() {
+        Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start();
+            long deadline = SystemClock.elapsedRealtime() + 1800L;
+            boolean finished = false;
+            while (SystemClock.elapsedRealtime() < deadline) {
+                try {
+                    process.exitValue();
+                    finished = true;
+                    break;
+                } catch (IllegalThreadStateException stillRunning) {
+                    Thread.sleep(50L);
+                }
+            }
+            if (!finished) {
+                process.destroy();
+                return false;
+            }
+            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+            StringBuilder output = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                output.append(line);
+            }
+            return process.exitValue() == 0 && output.toString().contains("uid=0");
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            if (process != null) {
+                process.destroy();
+            }
+        }
+    }
+
+    private String encodeIcon(Drawable drawable) {
+        int width = Math.max(1, Math.min(drawable.getIntrinsicWidth(), 512));
+        int height = Math.max(1, Math.min(drawable.getIntrinsicHeight(), 512));
+        if (drawable.getIntrinsicWidth() <= 0) width = 96;
+        if (drawable.getIntrinsicHeight() <= 0) height = 96;
+
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
+        drawable.draw(canvas);
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, output);
+        bitmap.recycle();
+        return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP);
+    }
+}
