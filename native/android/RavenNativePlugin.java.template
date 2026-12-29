@@ -63,7 +63,7 @@ public class RavenNativePlugin extends Plugin {
         }
 
         Intent gameIntent = new Intent(Intent.ACTION_MAIN);
-        gameIntent.addCategory(Intent.CATEGORY_GAME);
+        gameIntent.addCategory("android.intent.category.GAME");
         try {
             List<ResolveInfo> gameActivities = packageManager.queryIntentActivities(gameIntent, 0);
             for (ResolveInfo resolveInfo : gameActivities) {
