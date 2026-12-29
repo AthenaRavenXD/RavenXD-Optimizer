@@ -29,6 +29,18 @@ if (!manifest.includes('moe.shizuku.privileged.api')) {
     manifest = manifest.replace(/<manifest\b[^>]*>/, (tag) => tag + '\n    <queries><package android:name="moe.shizuku.privileged.api" /></queries>');
   }
 }
+if (!manifest.includes('rikka.shizuku.ShizukuProvider')) {
+  const provider = `
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />`;
+  if (!manifest.includes('</application>')) throw new Error('Could not locate application closing tag in AndroidManifest.xml.');
+  manifest = manifest.replace('</application>', provider + '\\n    </application>');
+}
 await writeFile(manifestPath, manifest);
 
 let gradle = await readFile(appGradlePath, 'utf8');
