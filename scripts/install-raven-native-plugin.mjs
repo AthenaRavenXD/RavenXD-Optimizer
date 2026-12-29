@@ -50,10 +50,10 @@ const dependencies = /dependencies\s*\{/;
 if (!dependencies.test(gradle)) throw new Error('Could not locate dependencies block in android/app/build.gradle.');
 const dependencyLines = [];
 if (!gradle.includes('dev.rikka.shizuku:api:')) {
-  dependencyLines.push('    implementation "dev.rikka.shizuku:api:13.1.5"');
+  dependencyLines.push('    implementation "dev.rikka.shizuku:api:12.2.0"');
 }
 if (!gradle.includes('dev.rikka.shizuku:provider:')) {
-  dependencyLines.push('    implementation "dev.rikka.shizuku:provider:13.1.5"');
+  dependencyLines.push('    implementation "dev.rikka.shizuku:provider:12.2.0"');
 }
 if (dependencyLines.length > 0) {
   gradle = gradle.replace(dependencies, (match) => match + '\n' + dependencyLines.join('\n'));
