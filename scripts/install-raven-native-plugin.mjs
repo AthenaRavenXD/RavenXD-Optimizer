@@ -80,7 +80,7 @@ const activityPath = activities[0];
 let activity = await readFile(activityPath, 'utf8');
 if (!activity.includes('registerPlugin(RavenNativePlugin')) {
   const isKotlin = activityPath.endsWith('.kt');
-  const importLine = 'import ' + appId + '.RavenNativePlugin';
+  const importLine = 'import ' + appId + '.RavenNativePlugin' + (isKotlin ? '' : ';');
   if (!activity.includes(importLine)) {
     const packageLine = activity.match(/^package\s+[^\n]+/m);
     if (!packageLine) throw new Error('MainActivity is missing its package declaration.');
