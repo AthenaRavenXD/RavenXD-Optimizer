@@ -136,7 +136,8 @@ export async function stopLocalDnsVpn(): Promise<{ active: boolean }> {
 /** Measures TCP connection establishment to the resolver on port 53; this is not ICMP ping. */
 export async function measureDnsLatency(dnsServer: string): Promise<RavenDnsLatency> {
   if (!isNative()) return { reachable: false, latencyMs: null, method: 'tcp-connect', port: 53, error: 'web-preview' };
-  return nativePlugin.measureDnsLatency({ dnsServer });
+  const result = await nativePlugin.measureDnsLatency({ dnsServer });
+  return { ...result, method: 'tcp-connect' };
 }
 
 /** Restore the values captured before the last privileged boost. */
