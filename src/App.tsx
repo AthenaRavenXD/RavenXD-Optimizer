@@ -403,7 +403,10 @@ export default function App() {
 
   const handleSaveGameConfig = (updatedGame: GameItem) => {
     triggerHaptic(25);
-    const updated = games.map((g) => (g.id === updatedGame.id ? updatedGame : g));
+    const exists = games.some((game) => game.packageName === updatedGame.packageName);
+    const updated = exists
+      ? games.map((game) => game.packageName === updatedGame.packageName ? updatedGame : game)
+      : [...games, updatedGame];
     setGames(updated);
     saveStoredGames(updated);
     setBoostSuccessToast(`Configuration for ${updatedGame.name} updated!`);
