@@ -205,7 +205,7 @@ export function getDefaultDnsPresets(): DnsPreset[] {
       secondary: '1.0.0.1',
       region: 'Global',
       recommendedFor: 'Public recursive DNS resolver',
-      estimatedPing: 0
+      estimatedPing: 24
     },
     {
       id: 'google',
@@ -214,7 +214,7 @@ export function getDefaultDnsPresets(): DnsPreset[] {
       secondary: '8.8.4.4',
       region: 'Global',
       recommendedFor: 'Public recursive DNS resolver',
-      estimatedPing: 0
+      estimatedPing: 24
     },
     {
       id: 'quad9',
@@ -223,7 +223,7 @@ export function getDefaultDnsPresets(): DnsPreset[] {
       secondary: '149.112.112.112',
       region: 'Global',
       recommendedFor: 'Public recursive DNS with threat blocking',
-      estimatedPing: 0
+      estimatedPing: 24
     }
   ];
 }
