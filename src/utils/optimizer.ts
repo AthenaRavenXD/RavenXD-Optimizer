@@ -199,49 +199,31 @@ export function getDefaultGames(): GameItem[] {
 export function getDefaultDnsPresets(): DnsPreset[] {
   return [
     {
-      id: 'google',
-      name: 'Google DNS',
-      primary: '8.8.8.8',
-      secondary: '8.8.4.4',
-      region: 'Global',
-      recommendedFor: 'Reliable latency and zero packet loss',
-      estimatedPing: 22
-    },
-    {
       id: 'cloudflare',
-      name: 'Cloudflare',
+      name: 'Cloudflare DNS',
       primary: '1.1.1.1',
       secondary: '1.0.0.1',
       region: 'Global',
-      recommendedFor: 'Fastest overall query resolution for shooter games',
-      estimatedPing: 17
-    },
-    {
-      id: 'gaming_asia',
-      name: 'Gaming Asia',
-      primary: '103.86.96.100',
-      secondary: '103.86.99.100',
-      region: 'Asia',
-      recommendedFor: 'Optimized routing for Singapore, India & SEA servers',
-      estimatedPing: 28
-    },
-    {
-      id: 'gaming_eu',
-      name: 'Gaming EU',
-      primary: '185.228.168.9',
-      secondary: '185.228.169.9',
-      region: 'Europe',
-      recommendedFor: 'Frankfurt & London dedicated gaming hops',
+      recommendedFor: 'Public recursive DNS resolver',
       estimatedPing: 24
     },
     {
-      id: 'gaming_na',
-      name: 'Gaming NA',
-      primary: '76.76.19.19',
-      secondary: '76.223.122.150',
-      region: 'N. America',
-      recommendedFor: 'US-East & US-Central direct low-jitter routing',
-      estimatedPing: 19
+      id: 'google',
+      name: 'Google Public DNS',
+      primary: '8.8.8.8',
+      secondary: '8.8.4.4',
+      region: 'Global',
+      recommendedFor: 'Public recursive DNS resolver',
+      estimatedPing: 24
+    },
+    {
+      id: 'quad9',
+      name: 'Quad9 DNS',
+      primary: '9.9.9.9',
+      secondary: '149.112.112.112',
+      region: 'Global',
+      recommendedFor: 'Public recursive DNS with threat blocking',
+      estimatedPing: 24
     }
   ];
 }

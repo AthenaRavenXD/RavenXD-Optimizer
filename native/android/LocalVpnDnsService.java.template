@@ -1,0 +1,212 @@
+package {{PACKAGE}};
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Intent;
+import android.net.VpnService;
+import android.os.Build;
+import android.os.ParcelFileDescriptor;
+
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.SocketTimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * DNS-only IPv4 tunnel. Only UDP packets addressed to the selected resolver on port 53
+ * are forwarded. No default route is installed and non-DNS traffic is not read or proxied.
+ */
+public class LocalVpnDnsService extends VpnService {
+    public static final String ACTION_START = "com.ravenxd.optimizer.DNS_START";
+    public static final String ACTION_STOP = "com.ravenxd.optimizer.DNS_STOP";
+    public static final String EXTRA_DNS = "dns_server";
+    private static final String CHANNEL_ID = "ravenxd_dns";
+    private final AtomicBoolean running = new AtomicBoolean(false);
+    private ParcelFileDescriptor tunnel;
+    private Thread worker;
+    private String resolverAddress;
+    private static volatile boolean active;
+
+    public static boolean isActive() { return active; }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null || ACTION_STOP.equals(intent.getAction())) {
+            stopTunnel();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        stopTunnel();
+        resolverAddress = intent.getStringExtra(EXTRA_DNS);
+        if (resolverAddress == null || !resolverAddress.matches("^(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$")) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        try {
+            startForeground(2104, buildNotification());
+            establishTunnel();
+        } catch (Exception error) {
+            stopTunnel();
+            stopSelf();
+        }
+        return START_STICKY;
+    }
+
+    private Notification buildNotification() {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(new NotificationChannel(CHANNEL_ID, "RavenXD DNS", NotificationManager.IMPORTANCE_LOW));
+            return new Notification.Builder(this, CHANNEL_ID)
+                    .setContentTitle("RavenXD DNS protection")
+                    .setContentText("DNS-only routing through " + resolverAddress)
+                    .setSmallIcon(android.R.drawable.stat_sys_warning)
+                    .setOngoing(true)
+                    .build();
+        }
+        return new Notification.Builder(this)
+                .setContentTitle("RavenXD DNS")
+                .setContentText("DNS-only routing active")
+                .setSmallIcon(android.R.drawable.stat_sys_warning)
+                .build();
+    }
+
+    private void establishTunnel() throws Exception {
+        running.set(false);
+        active = false;
+        if (tunnel != null) { try { tunnel.close(); } catch (Exception ignored) {} tunnel = null; }
+        if (worker != null) { worker.interrupt(); worker = null; }
+        InetAddress dns = InetAddress.getByName(resolverAddress);
+        tunnel = new Builder()
+                .setSession("RavenXD DNS")
+                .addAddress("10.231.0.1", 32)
+                .addDnsServer(dns)
+                .addRoute(dns, 32)
+                .setMtu(1500)
+                .establish();
+        if (tunnel == null) throw new IllegalStateException("Android did not establish the DNS VPN interface.");
+        running.set(true);
+        active = true;
+        worker = new Thread(this::forwardDnsOnly, "RavenXD-DNS-Forwarder");
+        worker.start();
+    }
+
+    private void forwardDnsOnly() {
+        byte[] buffer = new byte[32767];
+        try (FileInputStream input = new FileInputStream(tunnel.getFileDescriptor());
+             FileOutputStream output = new FileOutputStream(tunnel.getFileDescriptor())) {
+            while (running.get()) {
+                int length = input.read(buffer);
+                if (length < 28) continue;
+                byte[] response = forwardUdpDns(buffer, length);
+                if (response != null) output.write(response);
+            }
+        } catch (Exception ignored) {
+            // Service shutdown or a transient packet error ends this worker safely.
+        }
+    }
+
+    private byte[] forwardUdpDns(byte[] packet, int length) {
+        int version = (packet[0] >> 4) & 0x0f;
+        int ipHeaderLength = (packet[0] & 0x0f) * 4;
+        if (version != 4 || ipHeaderLength < 20 || length < ipHeaderLength + 8 || packet[9] != 17) return null;
+        int fragment = ((packet[6] & 0xff) << 8) | (packet[7] & 0xff);
+        if ((fragment & 0x3fff) != 0) return null;
+        int udpOffset = ipHeaderLength;
+        int sourcePort = readU16(packet, udpOffset);
+        int destinationPort = readU16(packet, udpOffset + 2);
+        int udpLength = readU16(packet, udpOffset + 4);
+        if (destinationPort != 53 || udpLength < 8 || udpOffset + udpLength > length) return null;
+        byte[] dnsQuery = new byte[udpLength - 8];
+        System.arraycopy(packet, udpOffset + 8, dnsQuery, 0, dnsQuery.length);
+        try (DatagramSocket socket = new DatagramSocket()) {
+            if (!protect(socket)) return null;
+            socket.setSoTimeout(2500);
+            InetAddress resolver = InetAddress.getByName(resolverAddress);
+            socket.send(new DatagramPacket(dnsQuery, dnsQuery.length, resolver, 53));
+            byte[] dnsReply = new byte[4096];
+            DatagramPacket reply = new DatagramPacket(dnsReply, dnsReply.length);
+            socket.receive(reply);
+            return buildIpv4UdpResponse(packet, ipHeaderLength, sourcePort, reply.getData(), reply.getLength());
+        } catch (SocketTimeoutException timeout) {
+            return null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private byte[] buildIpv4UdpResponse(byte[] request, int ipHeaderLength, int sourcePort, byte[] dns, int dnsLength) {
+        int totalLength = 20 + 8 + dnsLength;
+        byte[] response = new byte[totalLength];
+        response[0] = 0x45;
+        response[1] = 0;
+        writeU16(response, 2, totalLength);
+        response[4] = request[4]; response[5] = request[5];
+        response[6] = 0x40; response[7] = 0;
+        response[8] = 64; response[9] = 17;
+        System.arraycopy(request, 16, response, 12, 4);
+        System.arraycopy(request, 12, response, 16, 4);
+        writeU16(response, 10, checksum(response, 0, 20));
+        writeU16(response, 20, 53);
+        writeU16(response, 22, sourcePort);
+        writeU16(response, 24, 8 + dnsLength);
+        System.arraycopy(dns, 0, response, 28, dnsLength);
+        int udpChecksum = udpChecksum(response, dnsLength);
+        writeU16(response, 26, udpChecksum == 0 ? 0xffff : udpChecksum);
+        return response;
+    }
+
+    private static int readU16(byte[] data, int offset) {
+        return ((data[offset] & 0xff) << 8) | (data[offset + 1] & 0xff);
+    }
+
+    private static void writeU16(byte[] data, int offset, int value) {
+        data[offset] = (byte) ((value >> 8) & 0xff);
+        data[offset + 1] = (byte) (value & 0xff);
+    }
+
+    private static int checksum(byte[] data, int offset, int length) {
+        long sum = 0;
+        for (int i = offset; i < offset + length; i += 2) {
+            sum += ((data[i] & 0xff) << 8) | (i + 1 < offset + length ? data[i + 1] & 0xff : 0);
+        }
+        while ((sum >> 16) != 0) sum = (sum & 0xffff) + (sum >> 16);
+        return (int) (~sum) & 0xffff;
+    }
+
+    private static int udpChecksum(byte[] packet, int dnsLength) {
+        long sum = 0;
+        for (int i = 12; i < 20; i += 2) sum += ((packet[i] & 0xff) << 8) | (packet[i + 1] & 0xff);
+        sum += 17;
+        sum += 8 + dnsLength;
+        for (int i = 20; i < 28 + dnsLength; i += 2) {
+            sum += ((packet[i] & 0xff) << 8) | (i + 1 < 28 + dnsLength ? packet[i + 1] & 0xff : 0);
+        }
+        while ((sum >> 16) != 0) sum = (sum & 0xffff) + (sum >> 16);
+        return (int) (~sum) & 0xffff;
+    }
+
+    private void stopTunnel() {
+        running.set(false);
+        active = false;
+        if (tunnel != null) {
+            try { tunnel.close(); } catch (Exception ignored) {}
+            tunnel = null;
+        }
+        if (worker != null) {
+            worker.interrupt();
+            worker = null;
+        }
+        stopForeground(true);
+    }
+
+    @Override
+    public void onDestroy() {
+        stopTunnel();
+        super.onDestroy();
+    }
+}

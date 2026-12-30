@@ -52,7 +52,7 @@ import { SettingsTab } from './components/SettingsTab';
 import { PublishModal } from './components/PublishModal';
 import { SplashScreen } from './components/SplashScreen';
 import { shouldShowSplashOnLaunch } from './utils/splash';
-import { applyProfileTweaks, checkPrivilegeMode, getDeviceTelemetry, getInstalledGames, restoreDefaults, RavenDeviceTelemetry, RavenPrivilegeMode } from './utils/ravenNative';
+import { applyProfileTweaks, checkPrivilegeMode, getDeviceTelemetry, getInstalledGames, restoreDefaults, RavenDeviceTelemetry, RavenPrivilegeMode, startLocalDnsVpn, stopLocalDnsVpn, measureDnsLatency, RavenDnsLatency } from './utils/ravenNative';
 
 export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(() =>
@@ -79,6 +79,8 @@ export default function App() {
   const nativeTweaksApplied = useRef(false);
   const [dnsPresets] = useState<DnsPreset[]>(getDefaultDnsPresets);
   const [activeDnsId, setActiveDnsId] = useState<string>(loadActiveDnsId);
+  const [dnsVpnActive, setDnsVpnActive] = useState(false);
+  const [dnsLatency, setDnsLatency] = useState<RavenDnsLatency | null>(null);
   const [testHistory, setTestHistory] = useState<TestResult[]>(loadTestHistory);
 
   const [isFloatingOpen, setIsFloatingOpen] = useState<boolean>(false);
@@ -306,7 +308,7 @@ export default function App() {
       });
 
       void applyProfileTweaks({ active: true, pointerSpeed }).then((result) => {
-        nativeTweaksApplied.current = result.applied.some((item) => item === 'cpu_governor' || item === 'pointer_speed' || item === 'shizuku_game_mode');
+        nativeTweaksApplied.current = result.applied.some((item) => item === 'cpu_governor' || item === 'pointer_speed');
         setBoostSuccessToast(result.message);
       }).catch((error) => {
         setBoostSuccessToast(error instanceof Error ? error.message : 'Native optimization could not be applied.');
@@ -394,7 +396,7 @@ export default function App() {
         pointerSpeed: game.overrides?.pointerSpeed ?? pointerSpeed,
         packageName: game.packageName,
       });
-      nativeTweaksApplied.current = result.applied.some((item) => item === 'cpu_governor' || item === 'pointer_speed' || item === 'shizuku_game_mode');
+      nativeTweaksApplied.current = result.applied.some((item) => item === 'cpu_governor' || item === 'pointer_speed');
       setBoostSuccessToast(result.message);
     } catch (error) {
       setBoostSuccessToast(error instanceof Error ? error.message : 'Auto-Boost could not be applied.');
@@ -403,7 +405,10 @@ export default function App() {
 
   const handleSaveGameConfig = (updatedGame: GameItem) => {
     triggerHaptic(25);
-    const updated = games.map((g) => (g.id === updatedGame.id ? updatedGame : g));
+    const exists = games.some((game) => game.packageName === updatedGame.packageName);
+    const updated = exists
+      ? games.map((game) => game.packageName === updatedGame.packageName ? updatedGame : game)
+      : [...games, updatedGame];
     setGames(updated);
     saveStoredGames(updated);
     setBoostSuccessToast(`Configuration for ${updatedGame.name} updated!`);
@@ -656,11 +661,56 @@ export default function App() {
               }}
               dnsPresets={dnsPresets}
               activeDnsId={activeDnsId}
-              onSelectDns={(id) => {
+              onSelectDns={async (id) => {
                 triggerHaptic(20);
                 setActiveDnsId(id);
-                setBoostSuccessToast(`DNS switched to ${dnsPresets.find((d) => d.id === id)?.name}`);
-                setTimeout(() => setBoostSuccessToast(null), 2000);
+                const selectedDns = dnsPresets.find((dns) => dns.id === id);
+                if (!selectedDns) return;
+                try {
+                  const vpn = await startLocalDnsVpn(selectedDns.primary);
+                  setDnsVpnActive(vpn.active);
+                  if (vpn.active) {
+                    const latency = await measureDnsLatency(selectedDns.primary);
+                    setDnsLatency(latency);
+                    setBoostSuccessToast(latency.reachable
+                      ? `DNS-only VPN active · TCP connect ${latency.latencyMs}ms`
+                      : 'DNS-only VPN active · TCP probe unavailable');
+                  } else {
+                    setBoostSuccessToast('WEB PREVIEW: Android DNS VPN is unavailable.');
+                  }
+                } catch (error) {
+                  setDnsVpnActive(false);
+                  setBoostSuccessToast(error instanceof Error ? error.message : 'Unable to start local DNS VPN.');
+                }
+                setTimeout(() => setBoostSuccessToast(null), 3500);
+              }}
+              dnsVpnActive={dnsVpnActive}
+              dnsLatency={dnsLatency}
+              onStopDnsVpn={async () => {
+                await stopLocalDnsVpn();
+                setDnsVpnActive(false);
+                setBoostSuccessToast('Local DNS VPN disconnected.');
+                setTimeout(() => setBoostSuccessToast(null), 2500);
+              }}
+              onSelectCustomDns={async (server) => {
+                try {
+                  const vpn = await startLocalDnsVpn(server);
+                  setDnsVpnActive(vpn.active);
+                  if (vpn.active) {
+                    const latency = await measureDnsLatency(server);
+                    setDnsLatency(latency);
+                    setActiveDnsId('custom');
+                    setBoostSuccessToast(latency.reachable
+                      ? `Custom DNS active · TCP connect ${latency.latencyMs}ms`
+                      : 'Custom DNS active · TCP probe unavailable');
+                  } else {
+                    setBoostSuccessToast('WEB PREVIEW: Android DNS VPN is unavailable.');
+                  }
+                } catch (error) {
+                  setDnsVpnActive(false);
+                  setBoostSuccessToast(error instanceof Error ? error.message : 'Unable to start custom DNS VPN.');
+                }
+                setTimeout(() => setBoostSuccessToast(null), 3500);
               }}
               onBoostNow={handleBoostNow}
               onRestoreDefaults={async () => {

@@ -240,6 +240,12 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             </div>
             <div className="font-gamer text-[10px] tracking-wider text-slate-400 uppercase">AVAILABLE / TOTAL RAM</div>
           </div>
+          <div className="col-span-2 bg-[#12121A] border border-white/5 rounded-xl p-3">
+            <div className="font-mono text-lg font-bold text-violet-300">
+              {systemTelemetry?.displayRefreshRateHz == null ? '--' : `${systemTelemetry.displayRefreshRateHz.toFixed(0)} Hz`}
+            </div>
+            <div className="font-gamer text-[10px] tracking-wider text-slate-400 uppercase">DISPLAY REFRESH RATE · NOT GAME FPS</div>
+          </div>
         </div>
         <div className="text-[9px] font-mono text-slate-500 px-1">ACCESS TIER: {privilegeMode.toUpperCase()}</div>
       </div>

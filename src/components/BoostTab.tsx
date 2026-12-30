@@ -17,7 +17,7 @@ import {
   TrendingDown
 } from 'lucide-react';
 import { OptimizationEngineState, DnsPreset, LivePerformanceMetrics } from '../types';
-import { RavenPrivilegeMode } from '../utils/ravenNative';
+import { RavenDnsLatency, RavenPrivilegeMode } from '../utils/ravenNative';
 
 interface BoostTabProps {
   metrics: LivePerformanceMetrics;
@@ -26,10 +26,14 @@ interface BoostTabProps {
   dnsPresets: DnsPreset[];
   activeDnsId: string;
   onSelectDns: (id: string) => void;
+  onSelectCustomDns: (server: string) => void;
   onBoostNow: () => void;
   onRestoreDefaults: () => void;
   privilegeMode: RavenPrivilegeMode;
   isBoosting: boolean;
+  dnsVpnActive: boolean;
+  dnsLatency: RavenDnsLatency | null;
+  onStopDnsVpn: () => void;
 }
 
 export const BoostTab: React.FC<BoostTabProps> = ({
@@ -39,12 +43,17 @@ export const BoostTab: React.FC<BoostTabProps> = ({
   dnsPresets,
   activeDnsId,
   onSelectDns,
+  onSelectCustomDns,
   onBoostNow,
   onRestoreDefaults,
   privilegeMode,
   isBoosting,
+  dnsVpnActive,
+  dnsLatency,
+  onStopDnsVpn,
 }) => {
   const [subTab, setSubTab] = useState<'anti_lag' | 'network'>('anti_lag');
+  const [customDnsServer, setCustomDnsServer] = useState('');
 
   // Ping History Buffer (30 data points for 30 seconds)
   const [pingHistory, setPingHistory] = useState<number[]>([
@@ -220,7 +229,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
                 const Icon = item.icon;
                 const isActive = optEngine[item.key];
                 const blocked = Boolean(item.unsupported) || (Boolean(item.rootOnly) && privilegeMode !== 'root') || (Boolean(item.privileged) && privilegeMode === 'standard');
-                const accessLabel = item.unsupported ? 'UNAVAILABLE' : item.rootOnly && privilegeMode !== 'root' ? 'REQUIRES ROOT' : item.privileged && privilegeMode === 'standard' ? 'REQUIRES ROOT OR SHIZUKU' : null;
+                const accessLabel = item.unsupported ? 'UNAVAILABLE' : item.rootOnly && privilegeMode !== 'root' ? 'REQUIRES ROOT' : item.privileged && privilegeMode === 'standard' ? 'REQUIRES ROOT' : null;
                 return (
                   <div
                     key={item.key}
@@ -275,7 +284,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
       ) : (
         /* NETWORK SUB-TAB */
         <div className="space-y-4">
-          {/* PING HISTORY Real-Time SVG Line Graph Card */}
+          {/* NETWORK TREND (PREVIEW) Real-Time SVG Line Graph Card */}
           <div className="bg-[#12121A] border border-white/5 rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-gamer italic uppercase text-xs font-bold tracking-wider text-cyan-400">
@@ -379,7 +388,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
               {currentPing}ms
             </div>
             <div className="font-gamer text-xs font-semibold tracking-widest text-slate-400 uppercase">
-              REAL-TIME PING
+              SIMULATED NETWORK TREND
             </div>
             <div className="flex items-center gap-4 text-xs font-mono text-slate-300 pt-2">
               <span>{metrics.jitter}ms <span className="text-slate-500 font-sans">JITTER</span></span>
@@ -394,6 +403,18 @@ export const BoostTab: React.FC<BoostTabProps> = ({
               GAMING DNS
             </h2>
 
+            <div className="rounded-xl border border-cyan-500/20 bg-cyan-950/20 p-3 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-mono font-bold tracking-wider text-cyan-200">LOCAL DNS VPN</span>
+                <span className={`text-[9px] font-mono ${dnsVpnActive ? 'text-emerald-300' : 'text-slate-400'}`}>{dnsVpnActive ? 'ACTIVE · DNS ONLY' : 'NOT CONNECTED'}</span>
+              </div>
+              <div className="text-[10px] text-slate-400">Only IPv4 UDP DNS queries to the selected resolver are routed through the local VPN. Other traffic is not proxied.</div>
+              <div className="font-mono text-xs text-white">
+                TCP resolver connect: {dnsLatency?.reachable && dnsLatency.latencyMs !== null ? `${dnsLatency.latencyMs} ms` : 'Not measured'}
+              </div>
+              <div className="text-[9px] text-slate-500">TCP connect latency to port 53; not ICMP ping or game-server latency.</div>
+              {dnsVpnActive && <button onClick={onStopDnsVpn} className="mt-1 rounded-lg border border-rose-500/30 bg-rose-950/30 px-3 py-1.5 text-[9px] font-mono font-bold text-rose-200">DISCONNECT DNS VPN</button>}
+            </div>
             <div className="space-y-2">
               {dnsPresets.map((dns) => {
                 const isSelected = activeDnsId === dns.id;
@@ -434,6 +455,25 @@ export const BoostTab: React.FC<BoostTabProps> = ({
                   </div>
                 );
               })}
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#12121A] p-3 space-y-2">
+              <label className="block text-[10px] font-mono font-bold tracking-wider text-slate-300" htmlFor="custom-dns-server">CUSTOM IPv4 DNS SERVER</label>
+              <div className="flex gap-2">
+                <input
+                  id="custom-dns-server"
+                  value={customDnsServer}
+                  onChange={(event) => setCustomDnsServer(event.target.value)}
+                  placeholder="e.g. 1.1.1.1"
+                  inputMode="decimal"
+                  className="min-w-0 flex-1 rounded-lg bg-black/40 border border-white/10 px-3 py-2 text-sm text-white font-mono outline-none focus:border-cyan-500/50"
+                />
+                <button
+                  disabled={!/^(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$/.test(customDnsServer)}
+                  onClick={() => onSelectCustomDns(customDnsServer)}
+                  className="rounded-lg border border-cyan-500/30 bg-cyan-950/40 px-3 text-[10px] font-mono font-bold text-cyan-200 disabled:opacity-40"
+                >APPLY</button>
+              </div>
+              <p className="text-[9px] text-slate-500">IPv4 resolver only. The DNS VPN routes UDP/53 queries only.</p>
             </div>
           </div>
 

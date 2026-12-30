@@ -17,48 +17,34 @@ const pluginPath = join(androidRoot, 'app/src/main/java', packagePath, 'RavenNat
 await mkdir(dirname(pluginPath), { recursive: true });
 await writeFile(pluginPath, sourceTemplate.replaceAll('{{PACKAGE}}', appId));
 
+const dnsServiceTemplate = await readFile(resolve(root, 'native/android/LocalVpnDnsService.java.template'), 'utf8');
+const dnsServicePath = join(androidRoot, 'app/src/main/java', packagePath, 'LocalVpnDnsService.java');
+await writeFile(dnsServicePath, dnsServiceTemplate.replaceAll('{{PACKAGE}}', appId));
+
+
 let manifest = await readFile(manifestPath, 'utf8');
+if (!manifest.includes('android.permission.FOREGROUND_SERVICE')) {
+  manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n\n    <application');
+}
+if (!manifest.includes('android:name=".LocalVpnDnsService"')) {
+  const service = [
+    '        <service',
+    '            android:name=".LocalVpnDnsService"',
+    '            android:permission="android.permission.BIND_VPN_SERVICE"',
+    '            android:exported="true">',
+    '            <intent-filter><action android:name="android.net.VpnService" /></intent-filter>',
+    '        </service>',
+  ].join('\n');
+  if (!manifest.includes('</application>')) throw new Error('Could not locate application closing tag for LocalVpnDnsService.');
+  manifest = manifest.replace('</application>', service + '\n    </application>');
+}
+
 if (!manifest.includes('android.permission.QUERY_ALL_PACKAGES')) {
   if (!/<application\b/.test(manifest)) throw new Error('Could not locate application tag in AndroidManifest.xml.');
   manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />\n\n    <application');
 }
-if (!manifest.includes('moe.shizuku.privileged.api')) {
-  const queries = manifest.match(/<queries\b[^>]*>[\s\S]*?<\/queries>/);
-  if (queries) {
-    manifest = manifest.replace(queries[0], queries[0].replace('</queries>', '        <package android:name="moe.shizuku.privileged.api" />\n    </queries>'));
-  } else {
-    manifest = manifest.replace(/<manifest\b[^>]*>/, (tag) => tag + '\n    <queries><package android:name="moe.shizuku.privileged.api" /></queries>');
-  }
-}
-if (!manifest.includes('rikka.shizuku.ShizukuProvider')) {
-  const provider = [
-    '        <provider',
-    '            android:name="rikka.shizuku.ShizukuProvider"',
-    '            android:authorities="\${applicationId}.shizuku"',
-    '            android:enabled="true"',
-    '            android:exported="true"',
-    '            android:multiprocess="false"',
-    '            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />',
-  ].join('\n');
-  if (!manifest.includes('</application>')) throw new Error('Could not locate application closing tag in AndroidManifest.xml.');
-  manifest = manifest.replace('</application>', provider + '\n    </application>');
-}
 await writeFile(manifestPath, manifest);
 
-let gradle = await readFile(appGradlePath, 'utf8');
-const dependencies = /dependencies\s*\{/;
-if (!dependencies.test(gradle)) throw new Error('Could not locate dependencies block in android/app/build.gradle.');
-const dependencyLines = [];
-if (!gradle.includes('dev.rikka.shizuku:api:')) {
-  dependencyLines.push('    implementation "dev.rikka.shizuku:api:12.2.0"');
-}
-if (!gradle.includes('dev.rikka.shizuku:provider:')) {
-  dependencyLines.push('    implementation "dev.rikka.shizuku:provider:12.2.0"');
-}
-if (dependencyLines.length > 0) {
-  gradle = gradle.replace(dependencies, (match) => match + '\n' + dependencyLines.join('\n'));
-  await writeFile(appGradlePath, gradle);
-}
 
 async function findMainActivities(directory) {
   const matches = [];
