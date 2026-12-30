@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
-export type RavenPrivilegeMode = 'root' | 'shizuku' | 'standard';
+export type RavenPrivilegeMode = 'root' | 'standard';
 
 export interface RavenInstalledGame {
   packageName: string;
@@ -8,6 +8,8 @@ export interface RavenInstalledGame {
   /** PNG icon encoded as base64 without a data-URL prefix. */
   icon: string;
 }
+
+export interface RavenLaunchableApp extends RavenInstalledGame {}
 
 export interface RavenDeviceTelemetry {
   batteryTemperatureCelsius: number | null;
@@ -40,6 +42,7 @@ export interface RavenLaunchResult {
 
 interface RavenNativePlugin {
   getInstalledGames(options?: { selectedPackages?: string[] }): Promise<{ games: RavenInstalledGame[] }>;
+  getAllLaunchableApps(): Promise<{ apps: RavenLaunchableApp[] }>;
   launchGame(options: { packageName: string }): Promise<RavenLaunchResult>;
   getDeviceTelemetry(): Promise<RavenDeviceTelemetry>;
   checkPrivilegeMode(): Promise<{ mode: RavenPrivilegeMode }>;
@@ -59,6 +62,13 @@ export async function getInstalledGames(selectedPackages: string[] = []): Promis
   if (!isNative()) return [];
   const response = await nativePlugin.getInstalledGames({ selectedPackages });
   return response.games ?? [];
+}
+
+/** Returns every installed app that exposes a launcher activity. */
+export async function getAllLaunchableApps(): Promise<RavenLaunchableApp[]> {
+  if (!isNative()) return [];
+  const response = await nativePlugin.getAllLaunchableApps();
+  return response.apps ?? [];
 }
 
 export async function launchGame(packageName: string): Promise<RavenLaunchResult> {
