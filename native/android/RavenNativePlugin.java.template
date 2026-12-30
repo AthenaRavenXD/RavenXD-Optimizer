@@ -209,7 +209,7 @@ public class RavenNativePlugin extends Plugin {
                     applied.add("package_cache_trim");
                     message = "Root engine applied supported governor, pointer-speed, and cache-trim requests.";
                 } else if ("shizuku".equals(mode)) {
-                    captureShizukuSnapshot();
+                    captureShizukuSnapshot(packageName);
                     runShizukuCommand(new String[]{"pm", "trim-caches", "1G"});
                     applied.add("package_cache_trim");
                     runShizukuCommand(new String[]{"settings", "put", "system", "pointer_speed", String.valueOf(pointerSpeed)});
@@ -237,8 +237,8 @@ public class RavenNativePlugin extends Plugin {
                 }
                 JSObject response = new JSObject();
                 response.put("mode", mode);
-                response.put("applied", new JSArray(applied));
-                response.put("skipped", new JSArray(skipped));
+                response.put("applied", toJSArray(applied));
+                response.put("skipped", toJSArray(skipped));
                 response.put("requiresUserAction", requiresUserAction);
                 response.put("message", message);
                 call.resolve(response);
@@ -269,11 +269,11 @@ public class RavenNativePlugin extends Plugin {
                 .putInt("root_pointer_speed", pointer).putBoolean("root_snapshot_saved", true).apply();
     }
 
-    private void captureShizukuSnapshot() {
+    private void captureShizukuSnapshot(String packageName) {
         android.content.SharedPreferences prefs = getContext().getSharedPreferences("raven_athena_engine", Context.MODE_PRIVATE);
         if (prefs.getBoolean("shizuku_snapshot_saved", false)) return;
         int pointer = Settings.System.getInt(getContext().getContentResolver(), Settings.System.POINTER_SPEED, 0);
-        prefs.edit().putInt("shizuku_pointer_speed", pointer).putBoolean("shizuku_snapshot_saved", true).apply();
+        prefs.edit().putInt("shizuku_pointer_speed", pointer).putString("shizuku_game_package", packageName == null ? "" : packageName).putBoolean("shizuku_snapshot_saved", true).apply();
     }
 
     private JSObject restoreDefaultsInternal(String mode) throws Exception {
@@ -303,7 +303,14 @@ public class RavenNativePlugin extends Plugin {
             int pointer = prefs.getInt("shizuku_pointer_speed", 0);
             runShizukuCommand(new String[]{"settings", "put", "system", "pointer_speed", String.valueOf(Math.max(-7, Math.min(7, pointer)))});
             applied.add("original_pointer_speed");
-            prefs.edit().remove("shizuku_pointer_speed").remove("shizuku_snapshot_saved").apply();
+            String gamePackage = prefs.getString("shizuku_game_package", "");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && gamePackage.matches("[A-Za-z0-9._]+")) {
+                try {
+                    runShizukuCommand(new String[]{"cmd", "game", "mode", "standard", gamePackage});
+                    applied.add("standard_game_mode");
+                } catch (Exception ignored) { skipped.add("game_mode_restore_unavailable"); }
+            }
+            prefs.edit().remove("shizuku_pointer_speed").remove("shizuku_game_package").remove("shizuku_snapshot_saved").apply();
         } else {
             skipped.add("no_saved_privileged_state");
         }
@@ -314,6 +321,12 @@ public class RavenNativePlugin extends Plugin {
         response.put("requiresUserAction", false);
         response.put("message", applied.isEmpty() ? "No saved privileged settings required restoration." : "Saved Android system settings were restored.");
         return response;
+    }
+
+    private JSArray toJSArray(List<String> values) {
+        JSArray array = new JSArray();
+        for (String value : values) array.put(value);
+        return array;
     }
 
     private String runRootCommand(String command) throws Exception {
