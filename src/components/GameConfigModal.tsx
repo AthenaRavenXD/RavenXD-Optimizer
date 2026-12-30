@@ -121,7 +121,7 @@ export const GameConfigModal: React.FC<GameConfigModalProps> = ({
         </div>
 
         {capabilities.touchAim && (
-          {/* 2. Assign Sensitivity Profile */}
+          <>
           <div className="space-y-1.5">
             <label className="text-xs font-gamer uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
               <Sliders className="w-3.5 h-3.5 text-rose-400" />
@@ -141,10 +141,13 @@ export const GameConfigModal: React.FC<GameConfigModalProps> = ({
           </div>
   
   
+          </>
+          </>
+          </>
         )}
 
         {capabilities.dnsAntiLag && (
-          {/* 3. Choose DNS Preset */}
+          <>
           <div className="space-y-1.5">
             <label className="text-xs font-gamer uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
               <Wifi className="w-3.5 h-3.5 text-cyan-400" />
@@ -157,7 +160,7 @@ export const GameConfigModal: React.FC<GameConfigModalProps> = ({
             >
               {dnsPresets.map((d) => (
                 <option key={d.id} value={d.id} className="bg-[#12121A] text-white">
-                  {d.name} ({d.region}) — {d.primary} · ~{d.estimatedPing}ms
+                  {d.name} ({d.region}) — {d.primary}
                 </option>
               ))}
             </select>
@@ -173,7 +176,7 @@ export const GameConfigModal: React.FC<GameConfigModalProps> = ({
         )}
 
         {capabilities.touchAim && (
-          {/* 4. Game-Specific Sensitivity Overrides */}
+          <>
           <div className="space-y-3 pt-1 border-t border-white/10">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
