@@ -42,6 +42,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
   dnsPresets,
   activeDnsId,
   onSelectDns,
+  onSelectCustomDns,
   onBoostNow,
   onRestoreDefaults,
   privilegeMode,
