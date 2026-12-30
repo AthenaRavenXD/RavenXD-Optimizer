@@ -24,7 +24,7 @@ await writeFile(dnsServicePath, dnsServiceTemplate.replaceAll('{{PACKAGE}}', app
 
 let manifest = await readFile(manifestPath, 'utf8');
 if (!manifest.includes('android.permission.FOREGROUND_SERVICE')) {
-  manifest = manifest.replace(/<application\\b/, '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\\n\\n    <application');
+  manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n\n    <application');
 }
 if (!manifest.includes('android:name=".LocalVpnDnsService"')) {
   const service = [
@@ -34,9 +34,9 @@ if (!manifest.includes('android:name=".LocalVpnDnsService"')) {
     '            android:exported="false">',
     '            <intent-filter><action android:name="android.net.VpnService" /></intent-filter>',
     '        </service>',
-  ].join('\\n');
+  ].join('\n');
   if (!manifest.includes('</application>')) throw new Error('Could not locate application closing tag for LocalVpnDnsService.');
-  manifest = manifest.replace('</application>', service + '\\n    </application>');
+  manifest = manifest.replace('</application>', service + '\n    </application>');
 }
 
 if (!manifest.includes('android.permission.QUERY_ALL_PACKAGES')) {
