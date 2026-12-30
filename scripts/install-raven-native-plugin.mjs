@@ -31,7 +31,7 @@ if (!manifest.includes('android:name=".LocalVpnDnsService"')) {
     '        <service',
     '            android:name=".LocalVpnDnsService"',
     '            android:permission="android.permission.BIND_VPN_SERVICE"',
-    '            android:exported="false">',
+    '            android:exported="true">',
     '            <intent-filter><action android:name="android.net.VpnService" /></intent-filter>',
     '        </service>',
   ].join('\n');
