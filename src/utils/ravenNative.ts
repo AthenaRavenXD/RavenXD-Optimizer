@@ -48,6 +48,9 @@ interface RavenNativePlugin {
   checkPrivilegeMode(): Promise<{ mode: RavenPrivilegeMode }>;
   applyProfileTweaks(options: RavenApplyProfileOptions): Promise<RavenApplyProfileResult>;
   restoreDefaults(): Promise<RavenApplyProfileResult>;
+  startDnsVpn(options: { dnsServer: string }): Promise<{ active: boolean; dnsServer: string; scope: string }>;
+  stopDnsVpn(): Promise<{ active: boolean }>;
+  measureDnsLatency(options: { dnsServer: string }): Promise<{ reachable: boolean; latencyMs: number | null; method: string; port: number; error: string }>;
 }
 
 const nativePlugin = registerPlugin<RavenNativePlugin>('RavenNative');
@@ -107,6 +110,31 @@ export async function applyProfileTweaks(options: RavenApplyProfileOptions): Pro
     return { mode: 'standard', applied: ['memory_status_refresh'], skipped: ['system_settings'], requiresUserAction: true, message: 'WEB PREVIEW: no Android system settings were changed.' };
   }
   return nativePlugin.applyProfileTweaks(options);
+}
+
+
+export interface RavenDnsLatency {
+  reachable: boolean;
+  latencyMs: number | null;
+  method: 'tcp-connect';
+  port: number;
+  error: string;
+}
+
+export async function startLocalDnsVpn(dnsServer: string): Promise<{ active: boolean; dnsServer?: string; scope?: string }> {
+  if (!isNative()) return { active: false };
+  return nativePlugin.startDnsVpn({ dnsServer });
+}
+
+export async function stopLocalDnsVpn(): Promise<{ active: boolean }> {
+  if (!isNative()) return { active: false };
+  return nativePlugin.stopDnsVpn();
+}
+
+/** Measures TCP connection establishment to the resolver on port 53; this is not ICMP ping. */
+export async function measureDnsLatency(dnsServer: string): Promise<RavenDnsLatency> {
+  if (!isNative()) return { reachable: false, latencyMs: null, method: 'tcp-connect', port: 53, error: 'web-preview' };
+  return nativePlugin.measureDnsLatency({ dnsServer });
 }
 
 /** Restore the values captured before the last privileged boost. */
