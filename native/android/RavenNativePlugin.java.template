@@ -204,7 +204,6 @@ public class RavenNativePlugin extends Plugin {
             int requestedPointerSpeed = call.getInt("pointerSpeed", 50);
             int pointerSpeed = Math.max(-7, Math.min(7, Math.round((requestedPointerSpeed - 50) / 7.0f)));
             String packageName = call.getString("packageName");
-            boolean killBackgroundApps = call.getBoolean("killBackgroundApps", false);
             List<String> applied = new ArrayList<>();
             List<String> skipped = new ArrayList<>();
             boolean requiresUserAction = false;
@@ -228,10 +227,10 @@ public class RavenNativePlugin extends Plugin {
                     message = "Root engine applied supported governor, pointer-speed, and cache-trim requests.";
                 } else {
                     skipped.add("root_governor_requires_root");
-                    skipped.add("privileged_settings_require_root_or_shizuku");
+                    skipped.add("privileged_settings_require_root");
                     applied.add("memory_status_refresh");
                     requiresUserAction = true;
-                    message = "Standard mode: memory status refreshed. Root or Shizuku is required for system settings; open Android focus/notification settings manually if needed.";
+                    message = "Standard mode: memory status refreshed. Root access is required for system settings; open Android focus/notification settings manually if needed.";
                 }
                 JSObject response = new JSObject();
                 response.put("mode", mode);
