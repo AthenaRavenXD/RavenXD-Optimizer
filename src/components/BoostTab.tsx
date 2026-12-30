@@ -50,6 +50,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
   isBoosting,
   dnsVpnActive,
   dnsLatency,
+  onStopDnsVpn,
 }) => {
   const [subTab, setSubTab] = useState<'anti_lag' | 'network'>('anti_lag');
   const [customDnsServer, setCustomDnsServer] = useState('');
