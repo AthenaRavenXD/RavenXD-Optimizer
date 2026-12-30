@@ -1,9 +1,12 @@
 import React from 'react';
 import { Cpu, HardDrive, Gauge, Thermometer, ArrowDown, ArrowUpDown, AlertCircle, Zap, Trophy, CheckCircle2, Sliders } from 'lucide-react';
 import { LivePerformanceMetrics, AppSettings } from '../types';
+import { RavenDeviceTelemetry, RavenPrivilegeMode } from '../utils/ravenNative';
 
 interface DashboardTabProps {
   metrics: LivePerformanceMetrics;
+  systemTelemetry: RavenDeviceTelemetry | null;
+  privilegeMode: RavenPrivilegeMode;
   settings: AppSettings;
   pointerSpeed: number;
   touchSensitivity: number;
@@ -16,6 +19,8 @@ interface DashboardTabProps {
 
 export const DashboardTab: React.FC<DashboardTabProps> = ({
   metrics,
+  systemTelemetry,
+  privilegeMode,
   settings,
   pointerSpeed,
   touchSensitivity,
@@ -210,6 +215,33 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* ANDROID SYSTEM TELEMETRY */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="font-gamer italic uppercase text-xs font-bold tracking-wider text-cyan-400">SYSTEM TELEMETRY</h2>
+          <span className={`text-[9px] font-mono font-bold px-2 py-1 rounded border ${systemTelemetry?.source === 'android' ? 'text-emerald-400 border-emerald-500/30 bg-emerald-950/30' : 'text-amber-300 border-amber-500/30 bg-amber-950/30'}`}>
+            {systemTelemetry?.source === 'android' ? 'LIVE ANDROID' : systemTelemetry?.source === 'mock' ? 'WEB PREVIEW' : 'TELEMETRY OFFLINE'}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="bg-[#12121A] border border-white/5 rounded-xl p-3">
+            <div className="font-mono text-xl font-bold text-cyan-400">{systemTelemetry?.batteryTemperatureCelsius == null ? '--' : `${systemTelemetry.batteryTemperatureCelsius.toFixed(1)}°C`}</div>
+            <div className="font-gamer text-[10px] tracking-wider text-slate-400 uppercase">BATTERY TEMP</div>
+          </div>
+          <div className="bg-[#12121A] border border-white/5 rounded-xl p-3">
+            <div className="font-mono text-xl font-bold text-emerald-400">{systemTelemetry?.batteryLevelPercent == null ? '--' : `${Math.round(systemTelemetry.batteryLevelPercent)}%`}</div>
+            <div className="font-gamer text-[10px] tracking-wider text-slate-400 uppercase">BATTERY LEVEL</div>
+          </div>
+          <div className="col-span-2 bg-[#12121A] border border-white/5 rounded-xl p-3">
+            <div className="font-mono text-lg font-bold text-cyan-300">
+              {systemTelemetry ? `${(systemTelemetry.availableRamBytes / 1073741824).toFixed(2)} GB / ${(systemTelemetry.totalRamBytes / 1073741824).toFixed(2)} GB` : '--'}
+            </div>
+            <div className="font-gamer text-[10px] tracking-wider text-slate-400 uppercase">AVAILABLE / TOTAL RAM</div>
+          </div>
+        </div>
+        <div className="text-[9px] font-mono text-slate-500 px-1">ACCESS TIER: {privilegeMode.toUpperCase()}</div>
       </div>
 
       {/* NETWORK STATUS */}

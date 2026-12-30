@@ -17,6 +17,7 @@ import {
   TrendingDown
 } from 'lucide-react';
 import { OptimizationEngineState, DnsPreset, LivePerformanceMetrics } from '../types';
+import { RavenPrivilegeMode } from '../utils/ravenNative';
 
 interface BoostTabProps {
   metrics: LivePerformanceMetrics;
@@ -26,6 +27,8 @@ interface BoostTabProps {
   activeDnsId: string;
   onSelectDns: (id: string) => void;
   onBoostNow: () => void;
+  onRestoreDefaults: () => void;
+  privilegeMode: RavenPrivilegeMode;
   isBoosting: boolean;
 }
 
@@ -37,6 +40,8 @@ export const BoostTab: React.FC<BoostTabProps> = ({
   activeDnsId,
   onSelectDns,
   onBoostNow,
+  onRestoreDefaults,
+  privilegeMode,
   isBoosting,
 }) => {
   const [subTab, setSubTab] = useState<'anti_lag' | 'network'>('anti_lag');
@@ -94,12 +99,12 @@ export const BoostTab: React.FC<BoostTabProps> = ({
   }, [pathD, points]);
 
   // Engine toggles config
-  const engineItems: { key: keyof OptimizationEngineState; label: string; desc: string; icon: React.ElementType }[] = [
-    { key: 'touchResponse', label: 'Touch Response', desc: 'Reduce touch input latency to minimum', icon: Fingerprint },
-    { key: 'gpuTurbo', label: 'GPU Turbo', desc: 'Optimize frame delivery pipeline', icon: Flame },
-    { key: 'ramCleaner', label: 'RAM Cleaner', desc: 'Free background process memory', icon: HardDrive },
-    { key: 'cpuPriority', label: 'CPU Priority', desc: 'Boost CPU thread priority', icon: Cpu },
-    { key: 'thermalGuard', label: 'Thermal Guard', desc: 'Manage device temperature', icon: ShieldCheck },
+  const engineItems: { key: keyof OptimizationEngineState; label: string; desc: string; icon: React.ElementType; privileged?: boolean; rootOnly?: boolean; unsupported?: boolean }[] = [
+    { key: 'touchResponse', label: 'Pointer Speed', desc: 'Apply the Android system pointer-speed setting', icon: Fingerprint, privileged: true },
+    { key: 'gpuTurbo', label: 'GPU Turbo', desc: 'Not exposed by the supported Android bridge', icon: Flame, unsupported: true },
+    { key: 'ramCleaner', label: 'Cache Trim', desc: 'Request Android package cache trimming', icon: HardDrive, privileged: true },
+    { key: 'cpuPriority', label: 'CPU Governor', desc: 'Request the performance governor (root only)', icon: Cpu, rootOnly: true },
+    { key: 'thermalGuard', label: 'Thermal Guard', desc: 'Thermal throttling and shutdown remain system-controlled', icon: ShieldCheck, unsupported: true },
     { key: 'netOptimizer', label: 'Net Optimizer', desc: 'Reduce network packet latency', icon: Radio },
   ];
 
@@ -214,11 +219,14 @@ export const BoostTab: React.FC<BoostTabProps> = ({
               {engineItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = optEngine[item.key];
+                const blocked = Boolean(item.unsupported) || (Boolean(item.rootOnly) && privilegeMode !== 'root') || (Boolean(item.privileged) && privilegeMode === 'standard');
+                const accessLabel = item.unsupported ? 'UNAVAILABLE' : item.rootOnly && privilegeMode !== 'root' ? 'REQUIRES ROOT' : item.privileged && privilegeMode === 'standard' ? 'REQUIRES ROOT OR SHIZUKU' : null;
                 return (
                   <div
                     key={item.key}
-                    onClick={() => onToggleEngineItem(item.key)}
-                    className="bg-[#12121A] hover:bg-[#161722] transition-colors border border-white/5 rounded-xl p-3 flex items-center justify-between cursor-pointer"
+                    onClick={() => { if (!blocked) onToggleEngineItem(item.key); }}
+                    aria-disabled={blocked}
+                    className={`bg-[#12121A] transition-colors border border-white/5 rounded-xl p-3 flex items-center justify-between ${blocked ? 'opacity-55 cursor-not-allowed' : 'hover:bg-[#161722] cursor-pointer'}`}
                   >
                     <div className="flex items-center gap-3">
                       <div className="p-2 rounded-lg bg-white/5 text-cyan-400">
@@ -228,9 +236,8 @@ export const BoostTab: React.FC<BoostTabProps> = ({
                         <div className="font-gamer italic font-semibold text-sm text-white">
                           {item.label}
                         </div>
-                        <div className="text-[11px] text-slate-400">
-                          {item.desc}
-                        </div>
+                        <div className="text-[11px] text-slate-400">{item.desc}</div>
+                        {accessLabel && <div className="text-[9px] font-mono text-amber-300 mt-1">{accessLabel}</div>}
                       </div>
                     </div>
 
@@ -240,13 +247,16 @@ export const BoostTab: React.FC<BoostTabProps> = ({
                           ? 'border-emerald-500/40 text-emerald-400 bg-emerald-950/30'
                           : 'border-white/10 text-slate-500 bg-black/30'
                       }`}>
-                        {isActive ? 'Active' : 'Idle'}
+                        {blocked ? 'Locked' : isActive ? 'Enabled' : 'Ready'}
                       </span>
                     </div>
                   </div>
                 );
               })}
             </div>
+            <button onClick={onRestoreDefaults} className="w-full mt-3 rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-[10px] font-mono font-bold tracking-wider text-amber-300 hover:bg-amber-950/40">
+              RESTORE ANDROID SYSTEM DEFAULTS
+            </button>
           </div>
 
           {/* Maximum Performance Bottom Banner */}

@@ -11,7 +11,9 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.os.BatteryManager;
+import android.os.Build;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Base64;
 
 import com.getcapacitor.JSArray;
@@ -29,6 +31,8 @@ import java.io.InputStreamReader;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.ArrayList;
+import java.util.regex.Pattern;
 
 import rikka.shizuku.Shizuku;
 
@@ -155,23 +159,209 @@ public class RavenNativePlugin extends Plugin {
     @PluginMethod
     public void checkPrivilegeMode(PluginCall call) {
         new Thread(() -> {
-            String mode = "standard";
-            if (hasUsableRoot()) {
-                mode = "root";
-            } else {
-                try {
-                    if (Shizuku.pingBinder()
-                            && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-                        mode = "shizuku";
-                    }
-                } catch (Exception ignored) {
-                    mode = "standard";
-                }
-            }
             JSObject response = new JSObject();
-            response.put("mode", mode);
+            response.put("mode", detectPrivilegeMode());
             call.resolve(response);
         }).start();
+    }
+
+    private String detectPrivilegeMode() {
+        if (hasUsableRoot()) return "root";
+        try {
+            if (Shizuku.pingBinder()
+                    && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                return "shizuku";
+            }
+        } catch (Exception ignored) {
+            // Fall through to the unprivileged mode.
+        }
+        return "standard";
+    }
+
+    @PluginMethod
+    public void applyProfileTweaks(PluginCall call) {
+        new Thread(() -> {
+            String mode = detectPrivilegeMode();
+            boolean active = call.getBoolean("active", true);
+            int requestedPointerSpeed = call.getInt("pointerSpeed", 50);
+            int pointerSpeed = Math.max(-7, Math.min(7, Math.round((requestedPointerSpeed - 50) / 7.0f)));
+            String packageName = call.getString("packageName");
+            boolean killBackgroundApps = call.getBoolean("killBackgroundApps", false);
+            List<String> applied = new ArrayList<>();
+            List<String> skipped = new ArrayList<>();
+            boolean requiresUserAction = false;
+            String message;
+
+            try {
+                if (!active) {
+                    JSObject restored = restoreDefaultsInternal(mode);
+                    call.resolve(restored);
+                    return;
+                }
+                if ("root".equals(mode)) {
+                    captureRootSnapshot();
+                    String script = "for f in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do "
+                            + "[ -w \"$f\" ] || continue; echo performance > \"$f\" 2>/dev/null || true; done; "
+                            + "settings put system pointer_speed " + pointerSpeed + "; pm trim-caches 1G";
+                    runRootCommand(script);
+                    applied.add("cpu_governor");
+                    applied.add("pointer_speed");
+                    applied.add("package_cache_trim");
+                    message = "Root engine applied supported governor, pointer-speed, and cache-trim requests.";
+                } else if ("shizuku".equals(mode)) {
+                    captureShizukuSnapshot(packageName);
+                    try {
+                        runShizukuCommand(new String[]{"pm", "trim-caches", "1G"});
+                        applied.add("package_cache_trim");
+                    } catch (Exception commandError) { skipped.add("package_cache_trim_unavailable"); }
+                    try {
+                        runShizukuCommand(new String[]{"settings", "put", "system", "pointer_speed", String.valueOf(pointerSpeed)});
+                        applied.add("pointer_speed");
+                    } catch (Exception commandError) { skipped.add("pointer_speed_unavailable"); }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && packageName != null
+                            && packageName.matches("[A-Za-z0-9._]+")) {
+                        try {
+                            runShizukuCommand(new String[]{"cmd", "game", "mode", "performance", packageName});
+                            applied.add("shizuku_game_mode");
+                        } catch (Exception commandError) { skipped.add("shizuku_game_mode_unavailable"); }
+                    } else {
+                        skipped.add("shizuku_game_mode");
+                    }
+                    if (killBackgroundApps) {
+                        runShizukuCommand(new String[]{"am", "kill-all"});
+                        applied.add("background_process_cleanup");
+                    } else {
+                        skipped.add("background_process_cleanup_user_opt_in_required");
+                    }
+                    message = "Shizuku applied supported cache, pointer-speed, and available game-mode requests.";
+                } else {
+                    skipped.add("root_governor_requires_root");
+                    skipped.add("privileged_settings_require_root_or_shizuku");
+                    applied.add("memory_status_refresh");
+                    requiresUserAction = true;
+                    message = "Standard mode: memory status refreshed. Root or Shizuku is required for system settings; open Android focus/notification settings manually if needed.";
+                }
+                JSObject response = new JSObject();
+                response.put("mode", mode);
+                response.put("applied", toJSArray(applied));
+                response.put("skipped", toJSArray(skipped));
+                response.put("requiresUserAction", requiresUserAction);
+                response.put("message", message);
+                call.resolve(response);
+            } catch (Exception exception) {
+                call.reject("AthenaEngine could not apply the requested profile: " + exception.getMessage(), exception);
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void restoreDefaults(PluginCall call) {
+        new Thread(() -> {
+            try {
+                call.resolve(restoreDefaultsInternal(detectPrivilegeMode()));
+            } catch (Exception exception) {
+                call.reject("Unable to restore saved Android system settings.", exception);
+            }
+        }).start();
+    }
+
+    private void captureRootSnapshot() throws Exception {
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences("raven_athena_engine", Context.MODE_PRIVATE);
+        if (prefs.getBoolean("root_snapshot_saved", false)) return;
+        String output = runRootCommand("for f in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do "
+                + "[ -r \"$f\" ] && printf '%s|%s\\n' \"$f\" \"$(cat \"$f\")\"; done");
+        int pointer = Settings.System.getInt(getContext().getContentResolver(), "pointer_speed", 0);
+        prefs.edit().putString("root_governors", output)
+                .putInt("root_pointer_speed", pointer).putBoolean("root_snapshot_saved", true).apply();
+    }
+
+    private void captureShizukuSnapshot(String packageName) {
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences("raven_athena_engine", Context.MODE_PRIVATE);
+        if (prefs.getBoolean("shizuku_snapshot_saved", false)) return;
+        int pointer = Settings.System.getInt(getContext().getContentResolver(), "pointer_speed", 0);
+        prefs.edit().putInt("shizuku_pointer_speed", pointer).putString("shizuku_game_package", packageName == null ? "" : packageName).putBoolean("shizuku_snapshot_saved", true).apply();
+    }
+
+    private JSObject restoreDefaultsInternal(String mode) throws Exception {
+        List<String> applied = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences("raven_athena_engine", Context.MODE_PRIVATE);
+        if ("root".equals(mode) && prefs.getBoolean("root_snapshot_saved", false)) {
+            StringBuilder script = new StringBuilder();
+            String snapshot = prefs.getString("root_governors", "");
+            Pattern validPath = Pattern.compile("^/sys/devices/system/cpu/cpufreq/policy[0-9]+/scaling_governor$");
+            for (String line : snapshot.split("\\n")) {
+                int separator = line.indexOf('|');
+                if (separator <= 0) continue;
+                String path = line.substring(0, separator);
+                String governor = line.substring(separator + 1).trim();
+                if (validPath.matcher(path).matches() && governor.matches("[A-Za-z0-9_]+")) {
+                    script.append("echo ").append(governor).append(" > ").append(path).append(" 2>/dev/null || true; ");
+                }
+            }
+            int pointer = prefs.getInt("root_pointer_speed", 0);
+            script.append("settings put system pointer_speed ").append(Math.max(-7, Math.min(7, pointer)));
+            runRootCommand(script.toString());
+            applied.add("original_cpu_governors");
+            applied.add("original_pointer_speed");
+            prefs.edit().remove("root_governors").remove("root_pointer_speed").remove("root_snapshot_saved").apply();
+        } else if ("shizuku".equals(mode) && prefs.getBoolean("shizuku_snapshot_saved", false)) {
+            int pointer = prefs.getInt("shizuku_pointer_speed", 0);
+            runShizukuCommand(new String[]{"settings", "put", "system", "pointer_speed", String.valueOf(Math.max(-7, Math.min(7, pointer)))});
+            applied.add("original_pointer_speed");
+            String gamePackage = prefs.getString("shizuku_game_package", "");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && gamePackage.matches("[A-Za-z0-9._]+")) {
+                try {
+                    runShizukuCommand(new String[]{"cmd", "game", "mode", "standard", gamePackage});
+                    applied.add("standard_game_mode");
+                } catch (Exception ignored) { skipped.add("game_mode_restore_unavailable"); }
+            }
+            prefs.edit().remove("shizuku_pointer_speed").remove("shizuku_game_package").remove("shizuku_snapshot_saved").apply();
+        } else {
+            skipped.add("no_saved_privileged_state");
+        }
+        JSObject response = new JSObject();
+        response.put("mode", mode);
+        response.put("applied", toJSArray(applied));
+        response.put("skipped", toJSArray(skipped));
+        response.put("requiresUserAction", false);
+        response.put("message", applied.isEmpty() ? "No saved privileged settings required restoration." : "Saved Android system settings were restored.");
+        return response;
+    }
+
+    private JSArray toJSArray(List<String> values) {
+        JSArray array = new JSArray();
+        for (String value : values) array.put(value);
+        return array;
+    }
+
+    private String runRootCommand(String command) throws Exception {
+        Process process = new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start();
+        if (!process.waitFor(8, java.util.concurrent.TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            throw new IllegalStateException("Root command timed out.");
+        }
+        BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+        StringBuilder output = new StringBuilder();
+        String line;
+        while ((line = reader.readLine()) != null) output.append(line).append("\\n");
+        if (process.exitValue() != 0) throw new IllegalStateException("Root command failed: " + output);
+        return output.toString().trim();
+    }
+
+    private void runShizukuCommand(String[] command) throws Exception {
+        Process process = Shizuku.newProcess(command, null, null);
+        if (!process.waitFor(8, java.util.concurrent.TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            throw new IllegalStateException("Shizuku command timed out: " + command[0]);
+        }
+        if (process.exitValue() != 0) {
+            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getErrorStream()));
+            StringBuilder error = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) error.append(line);
+            throw new IllegalStateException("Shizuku command failed: " + error);
+        }
     }
 
     private boolean hasUsableRoot() {

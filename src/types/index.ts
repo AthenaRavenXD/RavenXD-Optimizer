@@ -21,6 +21,7 @@ export interface GameItem {
   iconType: 'flame' | 'crosshair' | 'target' | 'shield' | 'zap' | 'gamepad' | 'radar';
   accentColor: string;
   installed: boolean;
+  nativeIcon?: string;
   autoBoost: boolean;
   customProfileId?: string;
   dnsPresetId?: string;

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Capacitor } from '@capacitor/core';
 import confetti from 'canvas-confetti';
 import {
   SensitivityPreset,
@@ -51,6 +52,7 @@ import { SettingsTab } from './components/SettingsTab';
 import { PublishModal } from './components/PublishModal';
 import { SplashScreen } from './components/SplashScreen';
 import { shouldShowSplashOnLaunch } from './utils/splash';
+import { applyProfileTweaks, checkPrivilegeMode, getDeviceTelemetry, getInstalledGames, restoreDefaults, RavenDeviceTelemetry, RavenPrivilegeMode } from './utils/ravenNative';
 
 export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(() =>
@@ -72,6 +74,9 @@ export default function App() {
   const [profiles, setProfiles] = useState<SensitivityProfile[]>(loadStoredProfiles);
   const [activeProfileId, setActiveProfileId] = useState<string>(loadActiveProfileId);
   const [games, setGames] = useState<GameItem[]>(loadStoredGames);
+  const [deviceTelemetry, setDeviceTelemetry] = useState<RavenDeviceTelemetry | null>(null);
+  const [privilegeMode, setPrivilegeMode] = useState<RavenPrivilegeMode>('standard');
+  const nativeTweaksApplied = useRef(false);
   const [dnsPresets] = useState<DnsPreset[]>(getDefaultDnsPresets);
   const [activeDnsId, setActiveDnsId] = useState<string>(loadActiveDnsId);
   const [testHistory, setTestHistory] = useState<TestResult[]>(loadTestHistory);
@@ -136,6 +141,84 @@ export default function App() {
   useEffect(() => {
     saveStoredGames(games);
   }, [games]);
+
+  useEffect(() => {
+    let mounted = true;
+    const refreshTelemetry = async () => {
+      try {
+        const telemetry = await getDeviceTelemetry();
+        if (mounted) setDeviceTelemetry(telemetry);
+      } catch (error) {
+        console.warn('Unable to read Android device telemetry.', error);
+      }
+    };
+    const refreshPrivilege = async () => {
+      try {
+        const mode = await checkPrivilegeMode();
+        if (mounted) setPrivilegeMode(mode);
+      } catch (error) {
+        console.warn('Unable to detect Android privilege mode.', error);
+      }
+    };
+    void refreshTelemetry();
+    void refreshPrivilege();
+    const interval = window.setInterval(refreshTelemetry, 3000);
+    return () => {
+      mounted = false;
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let mounted = true;
+    const discoverInstalledGames = async () => {
+      try {
+        const savedGames = loadStoredGames();
+        const discovered = await getInstalledGames(savedGames.map((game) => game.packageName));
+        if (!mounted) return;
+        const savedByPackage = new Map(savedGames.map((game) => [game.packageName, game]));
+        const discoveredPackages = new Set(discovered.map((game) => game.packageName));
+        const merged: GameItem[] = discovered.map((nativeGame) => {
+          const saved = savedByPackage.get(nativeGame.packageName);
+          return {
+            id: nativeGame.packageName,
+            name: nativeGame.appName,
+            packageName: nativeGame.packageName,
+            iconType: saved?.iconType ?? 'gamepad',
+            accentColor: saved?.accentColor ?? '#06B6D4',
+            installed: true,
+            autoBoost: saved?.autoBoost ?? false,
+            customProfileId: saved?.customProfileId,
+            dnsPresetId: saved?.dnsPresetId,
+            overrides: saved?.overrides,
+            nativeIcon: nativeGame.icon,
+          };
+        });
+        const retainedSaved = savedGames
+          .filter((saved) => !discoveredPackages.has(saved.packageName))
+          .map((saved) => ({ ...saved, installed: false, nativeIcon: undefined }));
+        const allSavedGames = [...merged, ...retainedSaved];
+        setGames(allSavedGames);
+        saveStoredGames(allSavedGames);
+      } catch (error) {
+        console.warn('Installed game discovery failed; saved entries remain available.', error);
+      }
+    };
+    void discoverInstalledGames();
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    const restoreOnReturn = () => {
+      if (document.visibilityState !== 'visible' || !nativeTweaksApplied.current) return;
+      void restoreDefaults().then(() => { nativeTweaksApplied.current = false; }).catch((error) => {
+        console.warn('Unable to restore system settings after returning from a game.', error);
+      });
+    };
+    document.addEventListener('visibilitychange', restoreOnReturn);
+    return () => document.removeEventListener('visibilitychange', restoreOnReturn);
+  }, []);
   useEffect(() => {
     const interval = setInterval(() => {
       setMetrics((prev) => {
@@ -222,10 +305,15 @@ export default function App() {
         colors: ['#06b6d4', '#ff2a5f', '#10b981'],
       });
 
-      setBoostSuccessToast('All 6 Gaming Cores & Touch Latency Optimized!');
+      void applyProfileTweaks({ active: true, pointerSpeed }).then((result) => {
+        nativeTweaksApplied.current = result.applied.some((item) => item === 'cpu_governor' || item === 'pointer_speed' || item === 'shizuku_game_mode');
+        setBoostSuccessToast(result.message);
+      }).catch((error) => {
+        setBoostSuccessToast(error instanceof Error ? error.message : 'Native optimization could not be applied.');
+      });
       setTimeout(() => setBoostSuccessToast(null), 3000);
     }, 1200);
-  }, [triggerHaptic]);
+  }, [triggerHaptic, pointerSpeed]);
 
   const handleEmergencyFix = useCallback(() => {
     triggerHaptic(60);
@@ -297,6 +385,21 @@ export default function App() {
       }));
     }
   };
+
+  const handleGameLaunched = useCallback(async (game: GameItem) => {
+    if (!game.autoBoost) return;
+    try {
+      const result = await applyProfileTweaks({
+        active: true,
+        pointerSpeed: game.overrides?.pointerSpeed ?? pointerSpeed,
+        packageName: game.packageName,
+      });
+      nativeTweaksApplied.current = result.applied.some((item) => item === 'cpu_governor' || item === 'pointer_speed' || item === 'shizuku_game_mode');
+      setBoostSuccessToast(result.message);
+    } catch (error) {
+      setBoostSuccessToast(error instanceof Error ? error.message : 'Auto-Boost could not be applied.');
+    }
+  }, [pointerSpeed]);
 
   const handleSaveGameConfig = (updatedGame: GameItem) => {
     triggerHaptic(25);
@@ -481,6 +584,7 @@ export default function App() {
           phoneFrameView={phoneFrameView}
           onTogglePhoneFrame={() => setPhoneFrameView(!phoneFrameView)}
           onOpenPublish={() => setIsPublishOpen(true)}
+          privilegeMode={privilegeMode}
         />
 
         {boostSuccessToast && (
@@ -494,6 +598,8 @@ export default function App() {
           {activeTab === 'dashboard' && (
             <DashboardTab
               metrics={metrics}
+              systemTelemetry={deviceTelemetry}
+              privilegeMode={privilegeMode}
               settings={settings}
               pointerSpeed={pointerSpeed}
               touchSensitivity={touchSensitivity}
@@ -557,13 +663,23 @@ export default function App() {
                 setTimeout(() => setBoostSuccessToast(null), 2000);
               }}
               onBoostNow={handleBoostNow}
+              onRestoreDefaults={async () => {
+                try {
+                  const result = await restoreDefaults();
+                  nativeTweaksApplied.current = false;
+                  setBoostSuccessToast(result.message);
+                } catch (error) {
+                  setBoostSuccessToast(error instanceof Error ? error.message : 'Unable to restore system defaults.');
+                }
+              }}
+              privilegeMode={privilegeMode}
               isBoosting={isBoosting}
             />
           )}
 
           {activeTab === 'games' && (
             <GamesTab
-              games={games}
+              games={Capacitor.isNativePlatform() ? games.filter((game) => game.installed) : games}
               profiles={profiles}
               dnsPresets={dnsPresets}
               activeProfileId={activeProfileId}
@@ -573,11 +689,11 @@ export default function App() {
               onSaveGameConfig={handleSaveGameConfig}
               metrics={metrics}
               onEmergencyFix={handleEmergencyFix}
+              onGameLaunched={handleGameLaunched}
               currentPointerSpeed={pointerSpeed}
               currentTouchSens={touchSensitivity}
                             onApplyAiRecommendation={handleApplyAiRecommendation}
               onQuickFixScenario={handleQuickFixScenario}
-              
             />
           )}
 
