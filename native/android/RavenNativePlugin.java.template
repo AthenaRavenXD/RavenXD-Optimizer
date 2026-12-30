@@ -34,8 +34,6 @@ import java.util.Set;
 import java.util.ArrayList;
 import java.util.regex.Pattern;
 
-import rikka.shizuku.Shizuku;
-
 @CapacitorPlugin(name = "RavenNative")
 public class RavenNativePlugin extends Plugin {
     @PluginMethod
@@ -97,6 +95,35 @@ public class RavenNativePlugin extends Plugin {
 
         JSObject response = new JSObject();
         response.put("games", result);
+        call.resolve(response);
+    }
+
+
+    @PluginMethod
+    public void getAllLaunchableApps(PluginCall call) {
+        PackageManager packageManager = getContext().getPackageManager();
+        Intent launcherIntent = new Intent(Intent.ACTION_MAIN);
+        launcherIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> launchables = packageManager.queryIntentActivities(launcherIntent, 0);
+        JSArray apps = new JSArray();
+        Set<String> seen = new HashSet<>();
+        for (ResolveInfo info : launchables) {
+            if (info.activityInfo == null) continue;
+            String packageName = info.activityInfo.packageName;
+            if (packageName == null || packageName.equals(getContext().getPackageName()) || !seen.add(packageName)) continue;
+            try {
+                ApplicationInfo application = packageManager.getApplicationInfo(packageName, 0);
+                JSObject app = new JSObject();
+                app.put("packageName", packageName);
+                app.put("appName", packageManager.getApplicationLabel(application).toString());
+                app.put("icon", encodeIcon(packageManager.getApplicationIcon(application)));
+                apps.put(app);
+            } catch (Exception ignored) {
+                // Ignore launchers that disappear while the list is being built.
+            }
+        }
+        JSObject response = new JSObject();
+        response.put("apps", apps);
         call.resolve(response);
     }
 
@@ -166,16 +193,7 @@ public class RavenNativePlugin extends Plugin {
     }
 
     private String detectPrivilegeMode() {
-        if (hasUsableRoot()) return "root";
-        try {
-            if (Shizuku.pingBinder()
-                    && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-                return "shizuku";
-            }
-        } catch (Exception ignored) {
-            // Fall through to the unprivileged mode.
-        }
-        return "standard";
+        return hasUsableRoot() ? "root" : "standard";
     }
 
     @PluginMethod
@@ -208,32 +226,6 @@ public class RavenNativePlugin extends Plugin {
                     applied.add("pointer_speed");
                     applied.add("package_cache_trim");
                     message = "Root engine applied supported governor, pointer-speed, and cache-trim requests.";
-                } else if ("shizuku".equals(mode)) {
-                    captureShizukuSnapshot(packageName);
-                    try {
-                        runShizukuCommand(new String[]{"pm", "trim-caches", "1G"});
-                        applied.add("package_cache_trim");
-                    } catch (Exception commandError) { skipped.add("package_cache_trim_unavailable"); }
-                    try {
-                        runShizukuCommand(new String[]{"settings", "put", "system", "pointer_speed", String.valueOf(pointerSpeed)});
-                        applied.add("pointer_speed");
-                    } catch (Exception commandError) { skipped.add("pointer_speed_unavailable"); }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && packageName != null
-                            && packageName.matches("[A-Za-z0-9._]+")) {
-                        try {
-                            runShizukuCommand(new String[]{"cmd", "game", "mode", "performance", packageName});
-                            applied.add("shizuku_game_mode");
-                        } catch (Exception commandError) { skipped.add("shizuku_game_mode_unavailable"); }
-                    } else {
-                        skipped.add("shizuku_game_mode");
-                    }
-                    if (killBackgroundApps) {
-                        runShizukuCommand(new String[]{"am", "kill-all"});
-                        applied.add("background_process_cleanup");
-                    } else {
-                        skipped.add("background_process_cleanup_user_opt_in_required");
-                    }
-                    message = "Shizuku applied supported cache, pointer-speed, and available game-mode requests.";
                 } else {
                     skipped.add("root_governor_requires_root");
                     skipped.add("privileged_settings_require_root_or_shizuku");
@@ -275,12 +267,6 @@ public class RavenNativePlugin extends Plugin {
                 .putInt("root_pointer_speed", pointer).putBoolean("root_snapshot_saved", true).apply();
     }
 
-    private void captureShizukuSnapshot(String packageName) {
-        android.content.SharedPreferences prefs = getContext().getSharedPreferences("raven_athena_engine", Context.MODE_PRIVATE);
-        if (prefs.getBoolean("shizuku_snapshot_saved", false)) return;
-        int pointer = Settings.System.getInt(getContext().getContentResolver(), "pointer_speed", 0);
-        prefs.edit().putInt("shizuku_pointer_speed", pointer).putString("shizuku_game_package", packageName == null ? "" : packageName).putBoolean("shizuku_snapshot_saved", true).apply();
-    }
 
     private JSObject restoreDefaultsInternal(String mode) throws Exception {
         List<String> applied = new ArrayList<>();
@@ -305,18 +291,7 @@ public class RavenNativePlugin extends Plugin {
             applied.add("original_cpu_governors");
             applied.add("original_pointer_speed");
             prefs.edit().remove("root_governors").remove("root_pointer_speed").remove("root_snapshot_saved").apply();
-        } else if ("shizuku".equals(mode) && prefs.getBoolean("shizuku_snapshot_saved", false)) {
-            int pointer = prefs.getInt("shizuku_pointer_speed", 0);
-            runShizukuCommand(new String[]{"settings", "put", "system", "pointer_speed", String.valueOf(Math.max(-7, Math.min(7, pointer)))});
-            applied.add("original_pointer_speed");
-            String gamePackage = prefs.getString("shizuku_game_package", "");
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && gamePackage.matches("[A-Za-z0-9._]+")) {
-                try {
-                    runShizukuCommand(new String[]{"cmd", "game", "mode", "standard", gamePackage});
-                    applied.add("standard_game_mode");
-                } catch (Exception ignored) { skipped.add("game_mode_restore_unavailable"); }
-            }
-            prefs.edit().remove("shizuku_pointer_speed").remove("shizuku_game_package").remove("shizuku_snapshot_saved").apply();
+
         } else {
             skipped.add("no_saved_privileged_state");
         }
@@ -349,20 +324,6 @@ public class RavenNativePlugin extends Plugin {
         return output.toString().trim();
     }
 
-    private void runShizukuCommand(String[] command) throws Exception {
-        Process process = Shizuku.newProcess(command, null, null);
-        if (!process.waitFor(8, java.util.concurrent.TimeUnit.SECONDS)) {
-            process.destroyForcibly();
-            throw new IllegalStateException("Shizuku command timed out: " + command[0]);
-        }
-        if (process.exitValue() != 0) {
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getErrorStream()));
-            StringBuilder error = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) error.append(line);
-            throw new IllegalStateException("Shizuku command failed: " + error);
-        }
-    }
 
     private boolean hasUsableRoot() {
         Process process = null;
