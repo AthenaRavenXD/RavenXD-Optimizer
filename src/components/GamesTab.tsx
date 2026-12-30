@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Plus,
   Gamepad2,
@@ -13,13 +13,12 @@ import {
   Trash2,
   Bot,
 } from 'lucide-react';
-import { AppLauncher } from '@capacitor/app-launcher';
-import { Capacitor } from '@capacitor/core';
 import { GameItem, SensitivityProfile, DnsPreset, LivePerformanceMetrics } from '../types';
 import { generateAiRecommendation } from '../utils/optimizer';
+import { launchGame } from '../utils/ravenNative';
 import { GameConfigModal } from './GameConfigModal';
 import { CreateProfileModal } from './CreateProfileModal';
-import { GameLaunchSimulationModal } from './GameLaunchSimulationModal';
+
 import { AiCoachModal } from './AiCoachModal';
 
 interface GamesTabProps {
@@ -33,6 +32,7 @@ interface GamesTabProps {
   onSaveGameConfig: (game: GameItem) => void;
   metrics: LivePerformanceMetrics;
   onEmergencyFix: () => void;
+  onGameLaunched?: (game: GameItem) => void;
   currentPointerSpeed: number;
   currentTouchSens: number;
   onApplyAiRecommendation?: (rec: ReturnType<typeof generateAiRecommendation>) => void;
@@ -50,6 +50,7 @@ export const GamesTab: React.FC<GamesTabProps> = ({
   onSaveGameConfig,
   metrics,
   onEmergencyFix,
+  onGameLaunched,
   currentPointerSpeed,
   currentTouchSens,
   onApplyAiRecommendation,
@@ -58,26 +59,10 @@ export const GamesTab: React.FC<GamesTabProps> = ({
   const [isCreateProfileOpen, setIsCreateProfileOpen] = useState(false);
   const [isAiCoachOpen, setIsAiCoachOpen] = useState(false);
   const [configTargetGame, setConfigTargetGame] = useState<GameItem | null>(null);
-  const [launchingGame, setLaunchingGame] = useState<GameItem | null>(null);
-  const [installedMap, setInstalledMap] = useState<Record<string, boolean>>({});
+  const [launchFeedback, setLaunchFeedback] = useState<string | null>(null);
+  const [launchingPackage, setLaunchingPackage] = useState<string | null>(null);
 
-  useEffect(() => {
-    const checkInstalledGames = async () => {
-      if (!Capacitor.isNativePlatform()) return;
-      const results: Record<string, boolean> = {};
-      for (const g of games) {
-        try {
-          const { value } = await AppLauncher.canOpenUrl({ url: g.packageName });
-          results[g.id] = value;
-        } catch (error) {
-          console.warn(`Unable to check whether ${g.name} is installed.`, error);
-          results[g.id] = false;
-        }
-      }
-      setInstalledMap(results);
-    };
-    checkInstalledGames();
-  }, [games]);
+
 
   const customProfiles = profiles.filter((p) => p.isCustom);
 
@@ -206,13 +191,15 @@ export const GamesTab: React.FC<GamesTabProps> = ({
 
       <div className="space-y-2">
         <h2 className="font-gamer italic uppercase text-xs font-bold tracking-wider text-rose-500 px-1">
-          BATTLE ROYALE GAMES
+          INSTALLED GAMES
         </h2>
 
         <div className="space-y-2">
+          {launchFeedback && <div className="text-[11px] font-mono text-cyan-300 bg-cyan-950/30 border border-cyan-500/20 rounded-lg p-2">{launchFeedback}</div>}
+          {games.length === 0 && <div className="text-xs text-slate-400 bg-[#12121A] border border-white/5 rounded-xl p-4">No installed games found. Apps selected by the user will appear here.</div>}
           {games.map((game) => {
             const Icon = getIconForType(game.iconType);
-            const isInstalled = installedMap[game.id] ?? game.installed;
+            const isInstalled = game.installed;
             return (
               <div
                 key={game.id}
@@ -223,7 +210,7 @@ export const GamesTab: React.FC<GamesTabProps> = ({
                     className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
                     style={{ backgroundColor: `${game.accentColor}20` }}
                   >
-                    <Icon className="w-5 h-5" style={{ color: game.accentColor }} />
+                    {game.nativeIcon ? <img src={`data:image/png;base64,${game.nativeIcon}`} alt="" className="w-8 h-8 object-contain" /> : <Icon className="w-5 h-5" style={{ color: game.accentColor }} />}
                   </div>
                   <div className="min-w-0 pr-2">
                     <div className="font-gamer italic font-bold text-sm text-white truncate flex items-center gap-1.5">
@@ -262,7 +249,24 @@ export const GamesTab: React.FC<GamesTabProps> = ({
                   </button>
 
                   <button
-                    onClick={() => setLaunchingGame(game)}
+                    disabled={launchingPackage === game.packageName}
+                    onClick={async () => {
+                      setLaunchingPackage(game.packageName);
+                      setLaunchFeedback(null);
+                      try {
+                        const result = await launchGame(game.packageName);
+                        if (result.launched) {
+                          setLaunchFeedback(`Launching ${game.name}...`);
+                          onGameLaunched?.(game);
+                        } else {
+                          setLaunchFeedback(`Unable to launch ${game.name} on this platform.`);
+                        }
+                      } catch (error) {
+                        setLaunchFeedback(error instanceof Error ? error.message : `Unable to launch ${game.name}.`);
+                      } finally {
+                        setLaunchingPackage(null);
+                      }
+                    }}
                     title="Launch Game with Optimizer"
                     className="w-9 h-7 rounded-lg flex items-center justify-center text-slate-950 transition-transform active:scale-95 shadow-md"
                     style={{ backgroundColor: game.accentColor }}
@@ -285,7 +289,7 @@ export const GamesTab: React.FC<GamesTabProps> = ({
             </span>
           </div>
           <div className="text-[11px] text-slate-300">
-            All 9 BR titles calibrated for tournament touch response
+            Games discovered from Android PackageManager. Saved per-game settings are retained.
           </div>
         </div>
         <img
@@ -310,19 +314,6 @@ export const GamesTab: React.FC<GamesTabProps> = ({
         profiles={profiles}
         dnsPresets={dnsPresets}
         onSaveGameConfig={onSaveGameConfig}
-      />
-
-      <GameLaunchSimulationModal
-        isOpen={!!launchingGame}
-        onClose={() => setLaunchingGame(null)}
-        game={launchingGame}
-        profile={
-          profiles.find((p) => p.id === (launchingGame?.customProfileId || activeProfileId)) ||
-          profiles[0] ||
-          null
-        }
-        metrics={metrics}
-        onEmergencyFix={onEmergencyFix}
       />
 
       <AiCoachModal

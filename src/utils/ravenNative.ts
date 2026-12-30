@@ -18,6 +18,21 @@ export interface RavenDeviceTelemetry {
   source: 'android' | 'mock';
 }
 
+export interface RavenApplyProfileOptions {
+  active: boolean;
+  pointerSpeed?: number;
+  packageName?: string;
+  killBackgroundApps?: boolean;
+}
+
+export interface RavenApplyProfileResult {
+  mode: RavenPrivilegeMode;
+  applied: string[];
+  skipped: string[];
+  requiresUserAction: boolean;
+  message: string;
+}
+
 export interface RavenLaunchResult {
   launched: boolean;
   packageName?: string;
@@ -28,6 +43,8 @@ interface RavenNativePlugin {
   launchGame(options: { packageName: string }): Promise<RavenLaunchResult>;
   getDeviceTelemetry(): Promise<RavenDeviceTelemetry>;
   checkPrivilegeMode(): Promise<{ mode: RavenPrivilegeMode }>;
+  applyProfileTweaks(options: RavenApplyProfileOptions): Promise<RavenApplyProfileResult>;
+  restoreDefaults(): Promise<RavenApplyProfileResult>;
 }
 
 const nativePlugin = registerPlugin<RavenNativePlugin>('RavenNative');
@@ -71,4 +88,21 @@ export async function checkPrivilegeMode(): Promise<RavenPrivilegeMode> {
   if (!isNative()) return 'standard';
   const response = await nativePlugin.checkPrivilegeMode();
   return response.mode;
+}
+
+
+/** Apply only operations supported by the active Android privilege tier. */
+export async function applyProfileTweaks(options: RavenApplyProfileOptions): Promise<RavenApplyProfileResult> {
+  if (!isNative()) {
+    return { mode: 'standard', applied: ['memory_status_refresh'], skipped: ['system_settings'], requiresUserAction: true, message: 'WEB PREVIEW: no Android system settings were changed.' };
+  }
+  return nativePlugin.applyProfileTweaks(options);
+}
+
+/** Restore the values captured before the last privileged boost. */
+export async function restoreDefaults(): Promise<RavenApplyProfileResult> {
+  if (!isNative()) {
+    return { mode: 'standard', applied: [], skipped: ['system_settings'], requiresUserAction: false, message: 'WEB PREVIEW: no Android system settings needed restoring.' };
+  }
+  return nativePlugin.restoreDefaults();
 }

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Trophy, Zap, Smartphone, Sparkles } from 'lucide-react';
 import { AppSettings } from '../types';
+import { RavenPrivilegeMode } from '../utils/ravenNative';
 
 interface HeaderProps {
   settings: AppSettings;
@@ -9,6 +10,7 @@ interface HeaderProps {
   phoneFrameView: boolean;
   onTogglePhoneFrame: () => void;
   onOpenPublish?: () => void;
+  privilegeMode: RavenPrivilegeMode;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -17,6 +19,7 @@ export const Header: React.FC<HeaderProps> = ({
   phoneFrameView,
   onTogglePhoneFrame,
   onOpenPublish,
+  privilegeMode,
 }) => {
   return (
     <header className="px-4 pt-3 pb-2 border-b border-white/5 bg-[#0A0A0F]/90 backdrop-blur sticky top-0 z-30">
@@ -28,6 +31,7 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-1 rounded font-sans font-semibold">VPN 4G</span>
         </div>
         <div className="flex items-center gap-2">
+          <span className="text-[9px] font-mono font-bold tracking-wider px-2 py-1 rounded border border-cyan-500/30 bg-cyan-950/30 text-cyan-300">{privilegeMode.toUpperCase()}</span>
           <button
             onClick={onOpenPublish}
             title="Install App or Export APK"
