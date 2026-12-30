@@ -17,7 +17,7 @@ import {
   TrendingDown
 } from 'lucide-react';
 import { OptimizationEngineState, DnsPreset, LivePerformanceMetrics } from '../types';
-import { RavenPrivilegeMode } from '../utils/ravenNative';
+import { RavenDnsLatency, RavenPrivilegeMode } from '../utils/ravenNative';
 
 interface BoostTabProps {
   metrics: LivePerformanceMetrics;
@@ -30,6 +30,8 @@ interface BoostTabProps {
   onRestoreDefaults: () => void;
   privilegeMode: RavenPrivilegeMode;
   isBoosting: boolean;
+  dnsVpnActive: boolean;
+  dnsLatency: RavenDnsLatency | null;
 }
 
 export const BoostTab: React.FC<BoostTabProps> = ({
@@ -275,7 +277,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
       ) : (
         /* NETWORK SUB-TAB */
         <div className="space-y-4">
-          {/* PING HISTORY Real-Time SVG Line Graph Card */}
+          {/* NETWORK TREND (PREVIEW) Real-Time SVG Line Graph Card */}
           <div className="bg-[#12121A] border border-white/5 rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-gamer italic uppercase text-xs font-bold tracking-wider text-cyan-400">
@@ -379,7 +381,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
               {currentPing}ms
             </div>
             <div className="font-gamer text-xs font-semibold tracking-widest text-slate-400 uppercase">
-              REAL-TIME PING
+              SIMULATED NETWORK TREND
             </div>
             <div className="flex items-center gap-4 text-xs font-mono text-slate-300 pt-2">
               <span>{metrics.jitter}ms <span className="text-slate-500 font-sans">JITTER</span></span>
@@ -394,6 +396,17 @@ export const BoostTab: React.FC<BoostTabProps> = ({
               GAMING DNS
             </h2>
 
+            <div className="rounded-xl border border-cyan-500/20 bg-cyan-950/20 p-3 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-mono font-bold tracking-wider text-cyan-200">LOCAL DNS VPN</span>
+                <span className={`text-[9px] font-mono ${dnsVpnActive ? 'text-emerald-300' : 'text-slate-400'}`}>{dnsVpnActive ? 'ACTIVE · DNS ONLY' : 'NOT CONNECTED'}</span>
+              </div>
+              <div className="text-[10px] text-slate-400">Only IPv4 UDP DNS queries to the selected resolver are routed through the local VPN. Other traffic is not proxied.</div>
+              <div className="font-mono text-xs text-white">
+                TCP resolver connect: {dnsLatency?.reachable && dnsLatency.latencyMs !== null ? `${dnsLatency.latencyMs} ms` : 'Not measured'}
+              </div>
+              <div className="text-[9px] text-slate-500">TCP connect latency to port 53; not ICMP ping or game-server latency.</div>
+            </div>
             <div className="space-y-2">
               {dnsPresets.map((dns) => {
                 const isSelected = activeDnsId === dns.id;
