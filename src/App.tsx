@@ -178,6 +178,7 @@ export default function App() {
         const discovered = await getInstalledGames(savedGames.map((game) => game.packageName));
         if (!mounted) return;
         const savedByPackage = new Map(savedGames.map((game) => [game.packageName, game]));
+        const discoveredPackages = new Set(discovered.map((game) => game.packageName));
         const merged: GameItem[] = discovered.map((nativeGame) => {
           const saved = savedByPackage.get(nativeGame.packageName);
           return {
@@ -194,8 +195,12 @@ export default function App() {
             nativeIcon: nativeGame.icon,
           };
         });
-        setGames(merged);
-        saveStoredGames(merged);
+        const retainedSaved = savedGames
+          .filter((saved) => !discoveredPackages.has(saved.packageName))
+          .map((saved) => ({ ...saved, installed: false, nativeIcon: undefined }));
+        const allSavedGames = [...merged, ...retainedSaved];
+        setGames(allSavedGames);
+        saveStoredGames(allSavedGames);
       } catch (error) {
         console.warn('Installed game discovery failed; saved entries remain available.', error);
       }
@@ -674,7 +679,7 @@ export default function App() {
 
           {activeTab === 'games' && (
             <GamesTab
-              games={games}
+              games={Capacitor.isNativePlatform() ? games.filter((game) => game.installed) : games}
               profiles={profiles}
               dnsPresets={dnsPresets}
               activeProfileId={activeProfileId}

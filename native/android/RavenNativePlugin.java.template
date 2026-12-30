@@ -12,7 +12,6 @@ import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.os.BatteryManager;
 import android.os.Build;
-import android.provider.Settings;
 import android.os.SystemClock;
 import android.util.Base64;
 
@@ -270,7 +269,7 @@ public class RavenNativePlugin extends Plugin {
         if (prefs.getBoolean("root_snapshot_saved", false)) return;
         String output = runRootCommand("for f in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do "
                 + "[ -r \"$f\" ] && printf '%s|%s\\n' \"$f\" \"$(cat \"$f\")\"; done");
-        int pointer = Settings.System.getInt(getContext().getContentResolver(), Settings.System.POINTER_SPEED, 0);
+        int pointer = Settings.System.getInt(getContext().getContentResolver(), "pointer_speed", 0);
         prefs.edit().putString("root_governors", output)
                 .putInt("root_pointer_speed", pointer).putBoolean("root_snapshot_saved", true).apply();
     }
@@ -278,7 +277,7 @@ public class RavenNativePlugin extends Plugin {
     private void captureShizukuSnapshot(String packageName) {
         android.content.SharedPreferences prefs = getContext().getSharedPreferences("raven_athena_engine", Context.MODE_PRIVATE);
         if (prefs.getBoolean("shizuku_snapshot_saved", false)) return;
-        int pointer = Settings.System.getInt(getContext().getContentResolver(), Settings.System.POINTER_SPEED, 0);
+        int pointer = Settings.System.getInt(getContext().getContentResolver(), "pointer_speed", 0);
         prefs.edit().putInt("shizuku_pointer_speed", pointer).putString("shizuku_game_package", packageName == null ? "" : packageName).putBoolean("shizuku_snapshot_saved", true).apply();
     }
 
