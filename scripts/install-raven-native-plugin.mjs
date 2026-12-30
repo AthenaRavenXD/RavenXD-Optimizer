@@ -17,7 +17,28 @@ const pluginPath = join(androidRoot, 'app/src/main/java', packagePath, 'RavenNat
 await mkdir(dirname(pluginPath), { recursive: true });
 await writeFile(pluginPath, sourceTemplate.replaceAll('{{PACKAGE}}', appId));
 
+const dnsServiceTemplate = await readFile(resolve(root, 'native/android/LocalVpnDnsService.java.template'), 'utf8');
+const dnsServicePath = join(androidRoot, 'app/src/main/java', packagePath, 'LocalVpnDnsService.java');
+await writeFile(dnsServicePath, dnsServiceTemplate.replaceAll('{{PACKAGE}}', appId));
+
+
 let manifest = await readFile(manifestPath, 'utf8');
+if (!manifest.includes('android.permission.FOREGROUND_SERVICE')) {
+  manifest = manifest.replace(/<application\\b/, '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\\n\\n    <application');
+}
+if (!manifest.includes('android:name=".LocalVpnDnsService"')) {
+  const service = [
+    '        <service',
+    '            android:name=".LocalVpnDnsService"',
+    '            android:permission="android.permission.BIND_VPN_SERVICE"',
+    '            android:exported="false">',
+    '            <intent-filter><action android:name="android.net.VpnService" /></intent-filter>',
+    '        </service>',
+  ].join('\\n');
+  if (!manifest.includes('</application>')) throw new Error('Could not locate application closing tag for LocalVpnDnsService.');
+  manifest = manifest.replace('</application>', service + '\\n    </application>');
+}
+
 if (!manifest.includes('android.permission.QUERY_ALL_PACKAGES')) {
   if (!/<application\b/.test(manifest)) throw new Error('Could not locate application tag in AndroidManifest.xml.');
   manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />\n\n    <application');
