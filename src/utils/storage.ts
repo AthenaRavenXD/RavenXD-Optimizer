@@ -172,14 +172,10 @@ export function loadStoredGames(): GameItem[] {
   const stored = storage.getItem<GameItem[]>(STORAGE_KEYS.GAMES, []);
   const defaults = getDefaultGames();
   if (!stored || stored.length === 0) return defaults;
-  const storedByPackage = new Map(stored.map((game) => [game.packageName, game]));
-  const defaultPackages = new Set(defaults.map((game) => game.packageName));
-  const mergedDefaults = defaults.map((def) => {
-    const match = storedByPackage.get(def.packageName) ?? stored.find((game) => game.id === def.id);
-    return match ? { ...def, ...match, packageName: def.packageName } : def;
+  return defaults.map(def => {
+    const match = stored.find(s => s.id === def.id);
+    return match ? { ...def, ...match } : def;
   });
-  const userAddedGames = stored.filter((game) => !defaultPackages.has(game.packageName));
-  return [...mergedDefaults, ...userAddedGames];
 }
 
 export function saveStoredGames(games: GameItem[]): void {

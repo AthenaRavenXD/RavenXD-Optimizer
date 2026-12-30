@@ -210,14 +210,20 @@ public class RavenNativePlugin extends Plugin {
                     message = "Root engine applied supported governor, pointer-speed, and cache-trim requests.";
                 } else if ("shizuku".equals(mode)) {
                     captureShizukuSnapshot(packageName);
-                    runShizukuCommand(new String[]{"pm", "trim-caches", "1G"});
-                    applied.add("package_cache_trim");
-                    runShizukuCommand(new String[]{"settings", "put", "system", "pointer_speed", String.valueOf(pointerSpeed)});
-                    applied.add("pointer_speed");
+                    try {
+                        runShizukuCommand(new String[]{"pm", "trim-caches", "1G"});
+                        applied.add("package_cache_trim");
+                    } catch (Exception commandError) { skipped.add("package_cache_trim_unavailable"); }
+                    try {
+                        runShizukuCommand(new String[]{"settings", "put", "system", "pointer_speed", String.valueOf(pointerSpeed)});
+                        applied.add("pointer_speed");
+                    } catch (Exception commandError) { skipped.add("pointer_speed_unavailable"); }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && packageName != null
                             && packageName.matches("[A-Za-z0-9._]+")) {
-                        runShizukuCommand(new String[]{"cmd", "game", "mode", "performance", packageName});
-                        applied.add("shizuku_game_mode");
+                        try {
+                            runShizukuCommand(new String[]{"cmd", "game", "mode", "performance", packageName});
+                            applied.add("shizuku_game_mode");
+                        } catch (Exception commandError) { skipped.add("shizuku_game_mode_unavailable"); }
                     } else {
                         skipped.add("shizuku_game_mode");
                     }
@@ -316,8 +322,8 @@ public class RavenNativePlugin extends Plugin {
         }
         JSObject response = new JSObject();
         response.put("mode", mode);
-        response.put("applied", new JSArray(applied));
-        response.put("skipped", new JSArray(skipped));
+        response.put("applied", toJSArray(applied));
+        response.put("skipped", toJSArray(skipped));
         response.put("requiresUserAction", false);
         response.put("message", applied.isEmpty() ? "No saved privileged settings required restoration." : "Saved Android system settings were restored.");
         return response;
