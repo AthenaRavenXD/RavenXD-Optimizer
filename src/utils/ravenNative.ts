@@ -17,6 +17,7 @@ export interface RavenDeviceTelemetry {
   availableRamBytes: number;
   totalRamBytes: number;
   ramUsagePercent: number | null;
+  displayRefreshRateHz?: number | null;
   source: 'android' | 'mock';
 }
 
@@ -91,6 +92,7 @@ export async function getDeviceTelemetry(): Promise<RavenDeviceTelemetry> {
       availableRamBytes: 2_400_000_000,
       totalRamBytes: 6_000_000_000,
       ramUsagePercent: 60,
+      displayRefreshRateHz: 60,
       source: 'mock',
     };
   }
