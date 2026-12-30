@@ -33,6 +33,7 @@ interface BoostTabProps {
   isBoosting: boolean;
   dnsVpnActive: boolean;
   dnsLatency: RavenDnsLatency | null;
+  onStopDnsVpn: () => void;
 }
 
 export const BoostTab: React.FC<BoostTabProps> = ({
@@ -411,6 +412,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
                 TCP resolver connect: {dnsLatency?.reachable && dnsLatency.latencyMs !== null ? `${dnsLatency.latencyMs} ms` : 'Not measured'}
               </div>
               <div className="text-[9px] text-slate-500">TCP connect latency to port 53; not ICMP ping or game-server latency.</div>
+              {dnsVpnActive && <button onClick={onStopDnsVpn} className="mt-1 rounded-lg border border-rose-500/30 bg-rose-950/30 px-3 py-1.5 text-[9px] font-mono font-bold text-rose-200">DISCONNECT DNS VPN</button>}
             </div>
             <div className="space-y-2">
               {dnsPresets.map((dns) => {
