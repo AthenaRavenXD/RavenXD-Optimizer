@@ -191,11 +191,21 @@ public class RavenNativePlugin extends Plugin {
             service.putExtra(LocalVpnDnsService.EXTRA_DNS, dnsServer);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(service);
             else getContext().startService(service);
-            JSObject response = new JSObject();
-            response.put("active", true);
-            response.put("dnsServer", dnsServer);
-            response.put("scope", "ipv4_udp_dns_only");
-            call.resolve(response);
+            new Thread(() -> {
+                long deadline = SystemClock.elapsedRealtime() + 2500L;
+                while (SystemClock.elapsedRealtime() < deadline && !LocalVpnDnsService.isActive()) {
+                    try { Thread.sleep(50L); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); break; }
+                }
+                if (!LocalVpnDnsService.isActive()) {
+                    call.reject("Android did not establish the DNS VPN interface.");
+                    return;
+                }
+                JSObject response = new JSObject();
+                response.put("active", true);
+                response.put("dnsServer", dnsServer);
+                response.put("scope", "ipv4_udp_dns_only");
+                call.resolve(response);
+            }).start();
         } catch (Exception error) {
             call.reject("Unable to start the DNS-only VPN service.", error);
         }
