@@ -220,7 +220,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
                 const Icon = item.icon;
                 const isActive = optEngine[item.key];
                 const blocked = Boolean(item.unsupported) || (Boolean(item.rootOnly) && privilegeMode !== 'root') || (Boolean(item.privileged) && privilegeMode === 'standard');
-                const accessLabel = item.unsupported ? 'UNAVAILABLE' : item.rootOnly && privilegeMode !== 'root' ? 'REQUIRES ROOT' : item.privileged && privilegeMode === 'standard' ? 'REQUIRES ROOT OR SHIZUKU' : null;
+                const accessLabel = item.unsupported ? 'UNAVAILABLE' : item.rootOnly && privilegeMode !== 'root' ? 'REQUIRES ROOT' : item.privileged && privilegeMode === 'standard' ? 'REQUIRES ROOT' : null;
                 return (
                   <div
                     key={item.key}
