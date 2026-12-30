@@ -465,7 +465,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
                   className="min-w-0 flex-1 rounded-lg bg-black/40 border border-white/10 px-3 py-2 text-sm text-white font-mono outline-none focus:border-cyan-500/50"
                 />
                 <button
-                  disabled={!/^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$/.test(customDnsServer)}
+                  disabled={!/^(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$/.test(customDnsServer)}
                   onClick={() => onSelectCustomDns(customDnsServer)}
                   className="rounded-lg border border-cyan-500/30 bg-cyan-950/40 px-3 text-[10px] font-mono font-bold text-cyan-200 disabled:opacity-40"
                 >APPLY</button>
