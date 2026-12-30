@@ -686,6 +686,26 @@ export default function App() {
               }}
               dnsVpnActive={dnsVpnActive}
               dnsLatency={dnsLatency}
+              onSelectCustomDns={async (server) => {
+                try {
+                  const vpn = await startLocalDnsVpn(server);
+                  setDnsVpnActive(vpn.active);
+                  if (vpn.active) {
+                    const latency = await measureDnsLatency(server);
+                    setDnsLatency(latency);
+                    setActiveDnsId('custom');
+                    setBoostSuccessToast(latency.reachable
+                      ? `Custom DNS active · TCP connect ${latency.latencyMs}ms`
+                      : 'Custom DNS active · TCP probe unavailable');
+                  } else {
+                    setBoostSuccessToast('WEB PREVIEW: Android DNS VPN is unavailable.');
+                  }
+                } catch (error) {
+                  setDnsVpnActive(false);
+                  setBoostSuccessToast(error instanceof Error ? error.message : 'Unable to start custom DNS VPN.');
+                }
+                setTimeout(() => setBoostSuccessToast(null), 3500);
+              }}
               onBoostNow={handleBoostNow}
               onRestoreDefaults={async () => {
                 try {
