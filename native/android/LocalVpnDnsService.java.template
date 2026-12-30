@@ -42,7 +42,7 @@ public class LocalVpnDnsService extends VpnService {
             return START_NOT_STICKY;
         }
         resolverAddress = intent.getStringExtra(EXTRA_DNS);
-        if (resolverAddress == null || !resolverAddress.matches("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$")) {
+        if (resolverAddress == null || !resolverAddress.matches("^(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$")) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -191,6 +191,7 @@ public class LocalVpnDnsService extends VpnService {
 
     private void stopTunnel() {
         running.set(false);
+        active = false;
         if (tunnel != null) {
             try { tunnel.close(); } catch (Exception ignored) {}
             tunnel = null;
