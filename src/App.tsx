@@ -52,7 +52,7 @@ import { SettingsTab } from './components/SettingsTab';
 import { PublishModal } from './components/PublishModal';
 import { SplashScreen } from './components/SplashScreen';
 import { shouldShowSplashOnLaunch } from './utils/splash';
-import { applyProfileTweaks, checkPrivilegeMode, getDeviceTelemetry, getInstalledGames, restoreDefaults, RavenDeviceTelemetry, RavenPrivilegeMode, startLocalDnsVpn, measureDnsLatency, RavenDnsLatency } from './utils/ravenNative';
+import { applyProfileTweaks, checkPrivilegeMode, getDeviceTelemetry, getInstalledGames, restoreDefaults, RavenDeviceTelemetry, RavenPrivilegeMode, startLocalDnsVpn, stopLocalDnsVpn, measureDnsLatency, RavenDnsLatency } from './utils/ravenNative';
 
 export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(() =>
@@ -686,6 +686,12 @@ export default function App() {
               }}
               dnsVpnActive={dnsVpnActive}
               dnsLatency={dnsLatency}
+              onStopDnsVpn={async () => {
+                await stopLocalDnsVpn();
+                setDnsVpnActive(false);
+                setBoostSuccessToast('Local DNS VPN disconnected.');
+                setTimeout(() => setBoostSuccessToast(null), 2500);
+              }}
               onSelectCustomDns={async (server) => {
                 try {
                   const vpn = await startLocalDnsVpn(server);
