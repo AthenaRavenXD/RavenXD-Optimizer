@@ -52,7 +52,7 @@ import { SettingsTab } from './components/SettingsTab';
 import { PublishModal } from './components/PublishModal';
 import { SplashScreen } from './components/SplashScreen';
 import { shouldShowSplashOnLaunch } from './utils/splash';
-import { applyProfileTweaks, checkPrivilegeMode, getDeviceTelemetry, getInstalledGames, restoreDefaults, RavenDeviceTelemetry, RavenPrivilegeMode } from './utils/ravenNative';
+import { applyProfileTweaks, checkPrivilegeMode, getDeviceTelemetry, getInstalledGames, restoreDefaults, RavenDeviceTelemetry, RavenPrivilegeMode, startLocalDnsVpn, measureDnsLatency, RavenDnsLatency } from './utils/ravenNative';
 
 export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(() =>
@@ -79,6 +79,8 @@ export default function App() {
   const nativeTweaksApplied = useRef(false);
   const [dnsPresets] = useState<DnsPreset[]>(getDefaultDnsPresets);
   const [activeDnsId, setActiveDnsId] = useState<string>(loadActiveDnsId);
+  const [dnsVpnActive, setDnsVpnActive] = useState(false);
+  const [dnsLatency, setDnsLatency] = useState<RavenDnsLatency | null>(null);
   const [testHistory, setTestHistory] = useState<TestResult[]>(loadTestHistory);
 
   const [isFloatingOpen, setIsFloatingOpen] = useState<boolean>(false);
@@ -659,12 +661,31 @@ export default function App() {
               }}
               dnsPresets={dnsPresets}
               activeDnsId={activeDnsId}
-              onSelectDns={(id) => {
+              onSelectDns={async (id) => {
                 triggerHaptic(20);
                 setActiveDnsId(id);
-                setBoostSuccessToast(`DNS switched to ${dnsPresets.find((d) => d.id === id)?.name}`);
-                setTimeout(() => setBoostSuccessToast(null), 2000);
+                const selectedDns = dnsPresets.find((dns) => dns.id === id);
+                if (!selectedDns) return;
+                try {
+                  const vpn = await startLocalDnsVpn(selectedDns.primary);
+                  setDnsVpnActive(vpn.active);
+                  if (vpn.active) {
+                    const latency = await measureDnsLatency(selectedDns.primary);
+                    setDnsLatency(latency);
+                    setBoostSuccessToast(latency.reachable
+                      ? `DNS-only VPN active · TCP connect ${latency.latencyMs}ms`
+                      : 'DNS-only VPN active · TCP probe unavailable');
+                  } else {
+                    setBoostSuccessToast('WEB PREVIEW: Android DNS VPN is unavailable.');
+                  }
+                } catch (error) {
+                  setDnsVpnActive(false);
+                  setBoostSuccessToast(error instanceof Error ? error.message : 'Unable to start local DNS VPN.');
+                }
+                setTimeout(() => setBoostSuccessToast(null), 3500);
               }}
+              dnsVpnActive={dnsVpnActive}
+              dnsLatency={dnsLatency}
               onBoostNow={handleBoostNow}
               onRestoreDefaults={async () => {
                 try {
