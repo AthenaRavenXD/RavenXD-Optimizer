@@ -20,6 +20,7 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.view.WindowManager;
 import android.util.Base64;
 
 import com.getcapacitor.JSArray;
@@ -275,6 +276,12 @@ public class RavenNativePlugin extends Plugin {
         response.put("ramUsagePercent", memoryInfo.totalMem > 0
                 ? ((memoryInfo.totalMem - memoryInfo.availMem) * 100.0 / memoryInfo.totalMem)
                 : JSONObject.NULL);
+        WindowManager windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        float displayRefreshRate = 0f;
+        if (windowManager != null && windowManager.getDefaultDisplay() != null) {
+            displayRefreshRate = windowManager.getDefaultDisplay().getRefreshRate();
+        }
+        response.put("displayRefreshRateHz", displayRefreshRate > 0f ? displayRefreshRate : JSONObject.NULL);
         response.put("source", "android");
         call.resolve(response);
     }
