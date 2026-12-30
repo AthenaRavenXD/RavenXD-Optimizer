@@ -306,7 +306,7 @@ export default function App() {
       });
 
       void applyProfileTweaks({ active: true, pointerSpeed }).then((result) => {
-        nativeTweaksApplied.current = result.applied.some((item) => item === 'cpu_governor' || item === 'pointer_speed' || item === 'shizuku_game_mode');
+        nativeTweaksApplied.current = result.applied.some((item) => item === 'cpu_governor' || item === 'pointer_speed');
         setBoostSuccessToast(result.message);
       }).catch((error) => {
         setBoostSuccessToast(error instanceof Error ? error.message : 'Native optimization could not be applied.');
@@ -394,7 +394,7 @@ export default function App() {
         pointerSpeed: game.overrides?.pointerSpeed ?? pointerSpeed,
         packageName: game.packageName,
       });
-      nativeTweaksApplied.current = result.applied.some((item) => item === 'cpu_governor' || item === 'pointer_speed' || item === 'shizuku_game_mode');
+      nativeTweaksApplied.current = result.applied.some((item) => item === 'cpu_governor' || item === 'pointer_speed');
       setBoostSuccessToast(result.message);
     } catch (error) {
       setBoostSuccessToast(error instanceof Error ? error.message : 'Auto-Boost could not be applied.');
