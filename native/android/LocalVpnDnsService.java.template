@@ -30,6 +30,9 @@ public class LocalVpnDnsService extends VpnService {
     private ParcelFileDescriptor tunnel;
     private Thread worker;
     private String resolverAddress;
+    private static volatile boolean active;
+
+    public static boolean isActive() { return active; }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -72,7 +75,10 @@ public class LocalVpnDnsService extends VpnService {
     }
 
     private void establishTunnel() throws Exception {
-        stopTunnel();
+        running.set(false);
+        active = false;
+        if (tunnel != null) { try { tunnel.close(); } catch (Exception ignored) {} tunnel = null; }
+        if (worker != null) { worker.interrupt(); worker = null; }
         InetAddress dns = InetAddress.getByName(resolverAddress);
         tunnel = new Builder()
                 .setSession("RavenXD DNS")
@@ -83,6 +89,7 @@ public class LocalVpnDnsService extends VpnService {
                 .establish();
         if (tunnel == null) throw new IllegalStateException("Android did not establish the DNS VPN interface.");
         running.set(true);
+        active = true;
         worker = new Thread(this::forwardDnsOnly, "RavenXD-DNS-Forwarder");
         worker.start();
     }
@@ -107,7 +114,7 @@ public class LocalVpnDnsService extends VpnService {
         int ipHeaderLength = (packet[0] & 0x0f) * 4;
         if (version != 4 || ipHeaderLength < 20 || length < ipHeaderLength + 8 || packet[9] != 17) return null;
         int fragment = ((packet[6] & 0xff) << 8) | (packet[7] & 0xff);
-        if ((fragment & 0x1fff) != 0) return null;
+        if ((fragment & 0x3fff) != 0) return null;
         int udpOffset = ipHeaderLength;
         int sourcePort = readU16(packet, udpOffset);
         int destinationPort = readU16(packet, udpOffset + 2);
