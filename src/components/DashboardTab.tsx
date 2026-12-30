@@ -222,7 +222,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         <div className="flex items-center justify-between px-1">
           <h2 className="font-gamer italic uppercase text-xs font-bold tracking-wider text-cyan-400">SYSTEM TELEMETRY</h2>
           <span className={`text-[9px] font-mono font-bold px-2 py-1 rounded border ${systemTelemetry?.source === 'android' ? 'text-emerald-400 border-emerald-500/30 bg-emerald-950/30' : 'text-amber-300 border-amber-500/30 bg-amber-950/30'}`}>
-            {systemTelemetry?.source === 'android' ? 'LIVE ANDROID' : 'WEB PREVIEW'}
+            {systemTelemetry?.source === 'android' ? 'LIVE ANDROID' : systemTelemetry?.source === 'mock' ? 'WEB PREVIEW' : 'TELEMETRY OFFLINE'}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2.5">

@@ -99,7 +99,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
   }, [pathD, points]);
 
   // Engine toggles config
-  const engineItems: { key: keyof OptimizationEngineState; label: string; desc: string; icon: React.ElementType }[] = [
+  const engineItems: { key: keyof OptimizationEngineState; label: string; desc: string; icon: React.ElementType; privileged?: boolean; rootOnly?: boolean; unsupported?: boolean }[] = [
     { key: 'touchResponse', label: 'Pointer Speed', desc: 'Apply the Android system pointer-speed setting', icon: Fingerprint, privileged: true },
     { key: 'gpuTurbo', label: 'GPU Turbo', desc: 'Not exposed by the supported Android bridge', icon: Flame, unsupported: true },
     { key: 'ramCleaner', label: 'Cache Trim', desc: 'Request Android package cache trimming', icon: HardDrive, privileged: true },
