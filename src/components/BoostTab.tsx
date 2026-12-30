@@ -26,6 +26,7 @@ interface BoostTabProps {
   dnsPresets: DnsPreset[];
   activeDnsId: string;
   onSelectDns: (id: string) => void;
+  onSelectCustomDns: (server: string) => void;
   onBoostNow: () => void;
   onRestoreDefaults: () => void;
   privilegeMode: RavenPrivilegeMode;
@@ -49,6 +50,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
   dnsLatency,
 }) => {
   const [subTab, setSubTab] = useState<'anti_lag' | 'network'>('anti_lag');
+  const [customDnsServer, setCustomDnsServer] = useState('');
 
   // Ping History Buffer (30 data points for 30 seconds)
   const [pingHistory, setPingHistory] = useState<number[]>([
@@ -449,6 +451,25 @@ export const BoostTab: React.FC<BoostTabProps> = ({
                   </div>
                 );
               })}
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#12121A] p-3 space-y-2">
+              <label className="block text-[10px] font-mono font-bold tracking-wider text-slate-300" htmlFor="custom-dns-server">CUSTOM IPv4 DNS SERVER</label>
+              <div className="flex gap-2">
+                <input
+                  id="custom-dns-server"
+                  value={customDnsServer}
+                  onChange={(event) => setCustomDnsServer(event.target.value)}
+                  placeholder="e.g. 1.1.1.1"
+                  inputMode="decimal"
+                  className="min-w-0 flex-1 rounded-lg bg-black/40 border border-white/10 px-3 py-2 text-sm text-white font-mono outline-none focus:border-cyan-500/50"
+                />
+                <button
+                  disabled={!/^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$/.test(customDnsServer)}
+                  onClick={() => onSelectCustomDns(customDnsServer)}
+                  className="rounded-lg border border-cyan-500/30 bg-cyan-950/40 px-3 text-[10px] font-mono font-bold text-cyan-200 disabled:opacity-40"
+                >APPLY</button>
+              </div>
+              <p className="text-[9px] text-slate-500">IPv4 resolver only. The DNS VPN routes UDP/53 queries only.</p>
             </div>
           </div>
 
