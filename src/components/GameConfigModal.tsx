@@ -147,7 +147,7 @@ export const GameConfigModal: React.FC<GameConfigModalProps> = ({
             <div className="space-y-1.5">
                       <label className="text-xs font-gamer uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                         <Wifi className="w-3.5 h-3.5 text-cyan-400" />
-                        Dedicated Gaming DNS Preset
+                        DNS Resolver Preset
                       </label>
                       <select
                         value={selectedDnsId}
@@ -156,7 +156,7 @@ export const GameConfigModal: React.FC<GameConfigModalProps> = ({
                       >
                         {dnsPresets.map((d) => (
                           <option key={d.id} value={d.id} className="bg-[#12121A] text-white">
-                            {d.name} ({d.region}) — {d.primary} · ~{d.estimatedPing}ms
+                            {d.name} ({d.region}) — {d.primary}
                           </option>
                         ))}
                       </select>
