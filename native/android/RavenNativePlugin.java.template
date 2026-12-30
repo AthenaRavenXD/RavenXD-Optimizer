@@ -162,7 +162,7 @@ public class RavenNativePlugin extends Plugin {
     @PluginMethod
     public void startDnsVpn(PluginCall call) {
         String dnsServer = call.getString("dnsServer");
-        if (dnsServer == null || !dnsServer.matches("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$")) {
+        if (dnsServer == null || !dnsServer.matches("^(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$")) {
             call.reject("A valid IPv4 DNS server address is required.");
             return;
         }
@@ -224,7 +224,7 @@ public class RavenNativePlugin extends Plugin {
     @PluginMethod
     public void measureDnsLatency(PluginCall call) {
         String dnsServer = call.getString("dnsServer");
-        if (dnsServer == null || !dnsServer.matches("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$")) {
+        if (dnsServer == null || !dnsServer.matches("^(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$")) {
             call.reject("A valid IPv4 DNS server address is required.");
             return;
         }
