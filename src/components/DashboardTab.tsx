@@ -97,7 +97,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
 
           {/* Triplet Sub-Metrics */}
-          <div className="grid grid-cols-3 w-full max-w-xs text-center mt-2 pt-2 border-t border-white/5">
+          <div className="grid grid-cols-3 gap-1 w-full max-w-xs text-center mt-2 pt-2 border-t border-white/5">
             <div>
               <div className="font-mono text-sm font-bold text-cyan-400">{metrics.touchLatency}ms</div>
               <div className="font-gamer text-[10px] tracking-wider text-slate-400 uppercase">LATENCY</div>
@@ -115,7 +115,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       </div>
 
       {/* Main Dual Action Buttons */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
         <button
           onClick={onBoostClick}
           className={`flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl font-gamer text-sm font-bold tracking-wider transition-all shadow-lg active:scale-95 ${
