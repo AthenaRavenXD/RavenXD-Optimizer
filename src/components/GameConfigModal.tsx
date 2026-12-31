@@ -72,10 +72,10 @@ export const GameConfigModal: React.FC<GameConfigModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-[#12121A] border border-white/10 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto text-white p-5 shadow-2xl space-y-4">
+      <div className="bg-[#12121A] border border-white/10 rounded-2xl w-full min-w-0 max-w-md max-h-[90dvh] overflow-y-auto text-white p-5 shadow-2xl space-y-4">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-white/10">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
+          <div className="flex min-w-0 items-center gap-3">
             <div
               className="w-10 h-10 rounded-xl flex items-center justify-center text-white"
               style={{ backgroundColor: `${game.accentColor}25`, border: `1px solid ${game.accentColor}50` }}
