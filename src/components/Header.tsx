@@ -1,4 +1,5 @@
 import React from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Trophy, Zap, Smartphone, Sparkles } from 'lucide-react';
 import { AppSettings } from '../types';
 import { RavenPrivilegeMode } from '../utils/ravenNative';
@@ -23,7 +24,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   return (
     <header className="px-4 pt-3 pb-2 border-b border-white/5 bg-[#0A0A0F]/90 backdrop-blur sticky top-0 z-30">
-      {/* Top micro status indicator simulating Android status bar */}
+      {!Capacitor.isNativePlatform() && (
       <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono mb-1.5 px-0.5">
         <div className="flex items-center gap-2">
           <span>22:36</span>
@@ -51,9 +52,11 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
+      )}
+
       {/* Main Header Brand Row */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
           <img
             src="/assets/aistudio/IMG_20261109_232825_12f6f1f8.png"
             alt="RavenXD App Icon"
@@ -68,7 +71,7 @@ export const Header: React.FC<HeaderProps> = ({
                 v2.0
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 italic -mt-0.5 font-medium">Battle Royale Optimizer</p>
+            <p className="text-[11px] text-slate-400 italic -mt-0.5 font-medium">Universal Gaming Engine</p>
           </div>
         </div>
 

@@ -153,3 +153,32 @@
     animation: none;
   }
 }
+
+/* Native Android: the status bar is owned by the system, not the preview frame.
+   Insets are zero when the WebView is already laid out below system bars. */
+.native-android .ui-content,
+.native-android header {
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+}
+.native-android header {
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+}
+.ui-content {
+  overflow-wrap: anywhere;
+}
+.ui-content > * {
+  min-width: 0;
+}
+.ui-content .grid > * {
+  min-width: 0;
+}
+.ui-content .truncate {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 380px) {
+  .ui-content .grid-cols-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -101,7 +101,7 @@ export const GamesTab: React.FC<GamesTabProps> = ({
 
   return (
     <div className="space-y-4 pb-20 animate-fadeIn">
-      <div className="flex items-center justify-between px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div>
           <h2 className="font-gamer text-2xl font-bold tracking-wider text-white">Games</h2>
           <p className="text-xs text-slate-400 italic">Launch with custom profiles</p>
@@ -242,7 +242,7 @@ export const GamesTab: React.FC<GamesTabProps> = ({
                     {game.nativeIcon ? <img src={`data:image/png;base64,${game.nativeIcon}`} alt="" className="w-8 h-8 object-contain" /> : <Icon className="w-5 h-5" style={{ color: game.accentColor }} />}
                   </div>
                   <div className="min-w-0 pr-2">
-                    <div className="font-gamer italic font-bold text-sm text-white truncate flex items-center gap-1.5">
+                    <div className="font-gamer italic font-bold text-sm text-white min-w-0 break-words flex items-center gap-1.5">
                       <span>{game.name}</span>
                       {isInstalled && (
                         <span className="text-[8px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-mono px-1.5 py-0.2 rounded">

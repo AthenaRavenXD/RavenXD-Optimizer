@@ -59,6 +59,7 @@ export default function App() {
     shouldShowSplashOnLaunch(typeof window !== 'undefined' ? window.location.search : '', false)
   );
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+  const nativePlatform = Capacitor.isNativePlatform();
   const [phoneFrameView, setPhoneFrameView] = useState<boolean>(true);
 
   const initialCal = useMemo(() => loadStoredCalibration(), []);
@@ -574,7 +575,7 @@ export default function App() {
 
       <div
         className={`w-full transition-all duration-300 relative z-10 flex flex-col min-h-screen ${
-          phoneFrameView
+          nativePlatform ? 'w-full min-w-0 bg-[#0A0A0F]' : phoneFrameView
             ? 'max-w-md bg-[#0A0A0F] shadow-2xl border-x border-white/5 my-0 md:my-4 md:rounded-3xl overflow-hidden'
             : 'max-w-4xl bg-[#0A0A0F] px-2 shadow-2xl'
         }`}
@@ -599,7 +600,7 @@ export default function App() {
           </div>
         )}
 
-        <main className="flex-1 px-4 pt-3 overflow-y-auto">
+        <main className="ui-content flex-1 min-w-0 px-3 sm:px-4 pt-3 overflow-y-auto">
           {activeTab === 'dashboard' && (
             <DashboardTab
               metrics={metrics}

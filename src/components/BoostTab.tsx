@@ -361,7 +361,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
             </div>
 
             {/* 4 Ping Summary Metrics */}
-            <div className="grid grid-cols-4 gap-2 text-center pt-1 border-t border-white/5">
+            <div className="grid grid-cols-2 min-[381px]:grid-cols-4 gap-2 text-center pt-1 border-t border-white/5">
               <div>
                 <div className="font-mono text-base font-bold text-emerald-400">{currentPing}ms</div>
                 <div className="font-gamer text-[9px] tracking-wider text-slate-400 uppercase">CURRENT</div>
@@ -390,7 +390,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
             <div className="font-gamer text-xs font-semibold tracking-widest text-slate-400 uppercase">
               SIMULATED NETWORK TREND
             </div>
-            <div className="flex items-center gap-4 text-xs font-mono text-slate-300 pt-2">
+            <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-slate-300 pt-2">
               <span>{metrics.jitter}ms <span className="text-slate-500 font-sans">JITTER</span></span>
               <span>•</span>
               <span>{metrics.packetLoss}% <span className="text-slate-500 font-sans">PKT LOSS</span></span>
