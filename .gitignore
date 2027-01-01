@@ -2,6 +2,9 @@ node_modules/
 build/
 dist/
 coverage/
+/android/
+/gradle-mirror.init.gradle
+*.jks
 .DS_Store
 *.log
 .env*

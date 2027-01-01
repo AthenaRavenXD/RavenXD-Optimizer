@@ -148,11 +148,20 @@ public class RavenNativePlugin extends Plugin {
                 call.reject("No launchable activity was found for " + packageName);
                 return;
             }
+            String targetPackageName = packageName.trim();
+            getContext().getSharedPreferences("ravenxd_dns_vpn", Context.MODE_PRIVATE)
+                    .edit().putString("target_package", targetPackageName).apply();
+            if (LocalVpnDnsService.isActive()) {
+                Intent targetService = new Intent(getContext(), LocalVpnDnsService.class);
+                targetService.setAction(LocalVpnDnsService.ACTION_SET_TARGET_PACKAGE);
+                targetService.putExtra(LocalVpnDnsService.EXTRA_TARGET_PACKAGE, targetPackageName);
+                getContext().startService(targetService);
+            }
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(launchIntent);
             JSObject response = new JSObject();
             response.put("launched", true);
-            response.put("packageName", packageName.trim());
+            response.put("packageName", targetPackageName);
             call.resolve(response);
         } catch (Exception exception) {
             call.reject("Unable to launch " + packageName, exception);
@@ -244,6 +253,40 @@ public class RavenNativePlugin extends Plugin {
             response.put("latencyMs", reachable ? SystemClock.elapsedRealtime() - started : JSONObject.NULL);
             response.put("method", "tcp-connect");
             response.put("port", 53);
+            response.put("error", error);
+            call.resolve(response);
+        }).start();
+    }
+
+    @PluginMethod
+    public void measureEndpointLatency(PluginCall call) {
+        String host = call.getString("host");
+        Integer port = call.getInt("port");
+        if (host == null || host.trim().isEmpty() || host.length() > 253 || host.matches(".*\\s+.*")) {
+            call.reject("A valid server host is required.");
+            return;
+        }
+        if (port == null || port < 1 || port > 65535) {
+            call.reject("A valid server port between 1 and 65535 is required.");
+            return;
+        }
+        String endpointHost = host.trim();
+        new Thread(() -> {
+            long started = SystemClock.elapsedRealtime();
+            boolean reachable = false;
+            String error = "";
+            try (Socket socket = new Socket()) {
+                socket.connect(new InetSocketAddress(endpointHost, port), 4000);
+                reachable = true;
+            } catch (Exception exception) {
+                error = exception.getClass().getSimpleName();
+            }
+            JSObject response = new JSObject();
+            response.put("reachable", reachable);
+            response.put("latencyMs", reachable ? SystemClock.elapsedRealtime() - started : JSONObject.NULL);
+            response.put("method", "tcp-connect");
+            response.put("host", endpointHost);
+            response.put("port", port);
             response.put("error", error);
             call.resolve(response);
         }).start();

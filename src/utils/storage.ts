@@ -13,6 +13,8 @@ export const STORAGE_KEYS = {
   OPTIMIZATION_ENGINE: 'ravenxd_opt_engine_v2',
   GAMES: 'ravenxd_games_v2',
   ACTIVE_DNS: 'ravenxd_active_dns_v2',
+  RELAY_PROFILES: 'ravenxd_relay_profiles_v1',
+  ACTIVE_RELAY_PROFILE_ID: 'ravenxd_active_relay_profile_id_v1',
   TEST_HISTORY: 'ravenxd_test_history_v2',
 };
 
