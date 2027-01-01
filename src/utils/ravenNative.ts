@@ -42,6 +42,7 @@ export interface RavenLaunchResult {
 }
 
 interface RavenNativePlugin {
+  getDeviceHardwareId(): Promise<{ hardwareId: string }>;
   getInstalledGames(options?: { selectedPackages?: string[] }): Promise<{ games: RavenInstalledGame[] }>;
   getAllLaunchableApps(): Promise<{ apps: RavenLaunchableApp[] }>;
   launchGame(options: { packageName: string }): Promise<RavenLaunchResult>;
@@ -58,6 +59,23 @@ interface RavenNativePlugin {
 const nativePlugin = registerPlugin<RavenNativePlugin>('RavenNative');
 
 const isNative = (): boolean => Capacitor.isNativePlatform();
+
+/** Stable privacy-preserving identifier; the raw Android ID is never exposed. */
+export async function getDeviceHardwareId(): Promise<string> {
+  if (isNative()) {
+    const { hardwareId } = await nativePlugin.getDeviceHardwareId();
+    return hardwareId;
+  }
+
+  const fallback = 'ravenxd-web-preview-device-v1';
+  try {
+    const data = new TextEncoder().encode(fallback);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return '8bed02265aa39f1cf6ad89dd956e787dfa5bba61907317dcf280fd5e047374e2';
+  }
+}
 
 /**
  * Returns games flagged by Android as games, apps exposing CATEGORY_GAME,

@@ -50,9 +50,12 @@ import { BoostTab } from './components/BoostTab';
 import { GamesTab } from './components/GamesTab';
 import { SettingsTab } from './components/SettingsTab';
 import { PublishModal } from './components/PublishModal';
+import { AccountModal } from './components/AccountModal';
+import { PremiumModal } from './components/PremiumModal';
 import { SplashScreen } from './components/SplashScreen';
 import { shouldShowSplashOnLaunch } from './utils/splash';
 import { applyProfileTweaks, checkPrivilegeMode, getDeviceTelemetry, getInstalledGames, restoreDefaults, RavenDeviceTelemetry, RavenPrivilegeMode, startLocalDnsVpn, stopLocalDnsVpn, measureDnsLatency, RavenDnsLatency } from './utils/ravenNative';
+import { finishOAuthRedirect, getDeviceId, getMembership, MembershipStatus } from './utils/accountService';
 
 export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(() =>
@@ -86,6 +89,15 @@ export default function App() {
 
   const [isFloatingOpen, setIsFloatingOpen] = useState<boolean>(false);
   const [isPublishOpen, setIsPublishOpen] = useState<boolean>(false);
+  const [isAccountOpen, setIsAccountOpen] = useState(false);
+  const [isPremiumOpen, setIsPremiumOpen] = useState(false);
+  const [membership, setMembership] = useState<MembershipStatus>({
+    plan: 'free',
+    trialExpiresAt: null,
+    trialClaimed: false,
+  });
+  const [membershipClock, setMembershipClock] = useState(Date.now());
+  const isPro = membership.plan === 'pro' || (membership.trialExpiresAt !== null && membership.trialExpiresAt > membershipClock);
   const [isBoosting, setIsBoosting] = useState<boolean>(false);
   const [boostSuccessToast, setBoostSuccessToast] = useState<string | null>(null);
 
@@ -118,6 +130,29 @@ export default function App() {
   useEffect(() => {
     saveStoredSettings(settings);
   }, [settings]);
+
+  useEffect(() => {
+    let mounted = true;
+    void finishOAuthRedirect()
+      .then(() => getDeviceId())
+      .then(getMembership)
+      .then((status) => {
+        if (mounted) setMembership(status);
+      })
+      .catch((error: unknown) => console.warn('Unable to load device membership.', error));
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!membership.trialExpiresAt || membership.trialExpiresAt <= membershipClock) return;
+    const timer = window.setInterval(() => setMembershipClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [membership.trialExpiresAt]);
+
+  const handleMembershipChange = useCallback((status: MembershipStatus) => {
+    setMembership(status);
+    setMembershipClock(Date.now());
+  }, []);
 
   useEffect(() => {
     saveStoredOptEngine(optEngine);
@@ -331,6 +366,10 @@ export default function App() {
   }, [triggerHaptic]);
 
   const handleApplyPreset = (preset: SensitivityPreset) => {
+    if (!isPro && (preset === 'ULTRA' || preset === 'ESPORTS')) {
+      setIsPremiumOpen(true);
+      return;
+    }
     triggerHaptic(20);
     const config = PRESET_CONFIGS[preset];
     setPointerSpeed(config.pointerSpeed);
@@ -591,6 +630,8 @@ export default function App() {
           onTogglePhoneFrame={() => setPhoneFrameView(!phoneFrameView)}
           onOpenPublish={() => setIsPublishOpen(true)}
           privilegeMode={privilegeMode}
+          onOpenAccount={() => setIsAccountOpen(true)}
+          isPro={isPro}
         />
 
         {boostSuccessToast && (
@@ -649,6 +690,8 @@ export default function App() {
               }}
               onApplyPreset={handleApplyPreset}
               onSaveTestResult={handleSaveTestResult}
+              isPro={isPro}
+              onRequirePro={() => setIsPremiumOpen(true)}
             />
           )}
 
@@ -797,6 +840,20 @@ export default function App() {
           onClose={() => setIsPublishOpen(false)}
           onExportData={handleExportData}
           onImportData={handleImportData}
+        />
+        <AccountModal
+          isOpen={isAccountOpen}
+          onClose={() => setIsAccountOpen(false)}
+          onOpenPremium={() => {
+            setIsAccountOpen(false);
+            setIsPremiumOpen(true);
+          }}
+          onMembershipChange={handleMembershipChange}
+        />
+        <PremiumModal
+          isOpen={isPremiumOpen}
+          onClose={() => setIsPremiumOpen(false)}
+          isPro={isPro}
         />
       </div>
     </div>

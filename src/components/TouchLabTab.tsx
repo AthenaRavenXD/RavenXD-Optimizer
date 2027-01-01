@@ -32,6 +32,8 @@ interface TouchLabTabProps {
   onChangeGyroSensitivity: (val: number) => void;
   onApplyPreset: (preset: SensitivityPreset) => void;
   onSaveTestResult: (result: TestResult) => void;
+  isPro?: boolean;
+  onRequirePro?: () => void;
 }
 
 export const TouchLabTab: React.FC<TouchLabTabProps> = ({
@@ -47,6 +49,8 @@ export const TouchLabTab: React.FC<TouchLabTabProps> = ({
   onChangeGyroSensitivity,
   onApplyPreset,
   onSaveTestResult,
+  isPro = false,
+  onRequirePro,
 }) => {
   const [subTab, setSubTab] = useState<'controls' | 'arena'>('controls');
 
@@ -265,16 +269,19 @@ export const TouchLabTab: React.FC<TouchLabTabProps> = ({
               {presets.map((p) => {
                 const isSelected =
                   touchSensitivity === PRESET_CONFIGS[p.id].touchSensitivity;
+                const proLocked = (p.id === 'ULTRA' || p.id === 'ESPORTS') && !isPro;
                 return (
                   <button
                     key={p.id}
-                    onClick={() => onApplyPreset(p.id)}
-                    className={`bg-[#12121A] p-2 rounded-xl text-center border transition-all flex flex-col justify-between h-20 ${
+                    onClick={() => proLocked ? onRequirePro?.() : onApplyPreset(p.id)}
+                    aria-label={proLocked ? `${p.title} Pro preset, locked` : `${p.title} preset`}
+                    className={`relative bg-[#12121A] p-2 rounded-xl text-center border transition-all flex flex-col justify-between h-20 ${
                       isSelected
                         ? 'border-rose-500 shadow-md shadow-rose-500/20 bg-rose-950/20 ring-1 ring-rose-500/30'
                         : 'border-white/5 hover:border-white/20'
                     }`}
                   >
+                    {proLocked && <span className="absolute right-1 top-1 rounded bg-amber-500/15 px-1 text-[7px] font-bold text-amber-300">PRO</span>}
                     <span className="font-mono text-sm font-bold text-white">{p.pct}</span>
                     <span className="font-gamer text-xs font-bold tracking-wider text-rose-400 uppercase">
                       {p.title}

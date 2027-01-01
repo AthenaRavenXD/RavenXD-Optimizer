@@ -41,6 +41,8 @@ jobs:
         run: npm run lint
 
       - name: Build Web App
+        env:
+          VITE_TON_WALLET_ADDRESS: ${{ secrets.VITE_TON_WALLET_ADDRESS }}
         run: npm run build
 
       - name: Initialize Android Platform

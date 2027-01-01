@@ -1,6 +1,6 @@
 import React from 'react';
 import { Capacitor } from '@capacitor/core';
-import { Trophy, Zap, Smartphone, Sparkles } from 'lucide-react';
+import { Trophy, Zap, Smartphone, Sparkles, UserRound } from 'lucide-react';
 import { AppSettings } from '../types';
 import { RavenPrivilegeMode } from '../utils/ravenNative';
 
@@ -12,6 +12,8 @@ interface HeaderProps {
   onTogglePhoneFrame: () => void;
   onOpenPublish?: () => void;
   privilegeMode: RavenPrivilegeMode;
+  onOpenAccount: () => void;
+  isPro: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -21,6 +23,8 @@ export const Header: React.FC<HeaderProps> = ({
   onTogglePhoneFrame,
   onOpenPublish,
   privilegeMode,
+  onOpenAccount,
+  isPro,
 }) => {
   return (
     <header className="px-4 pt-3 pb-2 border-b border-white/5 bg-[#0A0A0F]/90 backdrop-blur sticky top-0 z-30">
@@ -77,6 +81,18 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Status badges */}
         <div className="flex items-center gap-2">
+          <button
+            onClick={onOpenAccount}
+            className={`flex items-center gap-1 rounded-md border px-2.5 py-1 text-[10px] font-bold transition-colors ${
+              isPro
+                ? 'border-amber-500/30 bg-amber-950/30 text-amber-200'
+                : 'border-white/10 bg-white/5 text-slate-300 hover:text-white'
+            }`}
+            aria-label="Open account and membership"
+          >
+            <UserRound className="h-3.5 w-3.5" />
+            <span>{isPro ? 'PRO' : 'ACCOUNT'}</span>
+          </button>
           <button
             onClick={onToggleTournament}
             className={`flex items-center gap-1 text-xs font-gamer font-semibold tracking-wide px-2.5 py-1 rounded-md transition-all ${

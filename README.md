@@ -195,6 +195,14 @@ Offline availability depends on the app shell and assets having been cached succ
 - The app provides JSON backup and restore for supported local data.
 - Keep exported backup files somewhere private and secure.
 - Browser storage can be cleared by the user or the operating system.
+- The Android hardware identifier is a SHA-256 digest; the raw Android ID is not exposed to the web layer.
+
+## ACCOUNT & PRO SETUP
+
+- Without Supabase settings, email sign-in and the device trial run in local sandbox mode; sandbox state is stored on-device and is not a server-enforced entitlement.
+- To enable Google/Facebook/email authentication and enforce the once-per-device trial, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then apply the SQL migration in `supabase/migrations/` to the Supabase project. Configure Google and Facebook OAuth providers in Supabase Auth.
+- Grant Pro membership only after verifying a purchase by updating `public.ravenxd_memberships` from a trusted administrative process. A TON transaction hash submitted in the app is not payment verification and does not unlock Pro by itself.
+- Set `VITE_TON_WALLET_ADDRESS` (also available as the `VITE_TON_WALLET_ADDRESS` GitHub Actions secret) to enable the non-Iran Tonkeeper transfer flow. Iran storefront checkout currently displays IRR pricing and requires a payment-provider integration.
 
 ## ROADMAP
 

@@ -40,9 +40,31 @@ import java.util.List;
 import java.util.Set;
 import java.util.ArrayList;
 import java.util.regex.Pattern;
+import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
 
 @CapacitorPlugin(name = "RavenNative")
 public class RavenNativePlugin extends Plugin {
+    @PluginMethod
+    public void getDeviceHardwareId(PluginCall call) {
+        try {
+            String androidId = Settings.Secure.getString(
+                    getContext().getContentResolver(), Settings.Secure.ANDROID_ID);
+            String hardware = (androidId == null ? "" : androidId) + "|"
+                    + (Build.BOARD == null ? "" : Build.BOARD) + "|"
+                    + (Build.MODEL == null ? "" : Build.MODEL);
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(hardware.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hash = new StringBuilder(digest.length * 2);
+            for (byte value : digest) hash.append(String.format("%02x", value & 0xff));
+            JSObject response = new JSObject();
+            response.put("hardwareId", hash.toString());
+            call.resolve(response);
+        } catch (Exception exception) {
+            call.reject("Unable to derive a device hardware identifier.", exception);
+        }
+    }
+
     @PluginMethod
     public void getInstalledGames(PluginCall call) {
         JSArray selectedArray = call.getArray("selectedPackages");
