@@ -52,6 +52,7 @@ interface RavenNativePlugin {
   startDnsVpn(options: { dnsServer: string }): Promise<{ active: boolean; dnsServer: string; scope: string }>;
   stopDnsVpn(): Promise<{ active: boolean }>;
   measureDnsLatency(options: { dnsServer: string }): Promise<{ reachable: boolean; latencyMs: number | null; method: string; port: number; error: string }>;
+  measureEndpointLatency(options: { host: string; port: number }): Promise<RavenEndpointLatency>;
 }
 
 const nativePlugin = registerPlugin<RavenNativePlugin>('RavenNative');
@@ -123,6 +124,15 @@ export interface RavenDnsLatency {
   error: string;
 }
 
+export interface RavenEndpointLatency {
+  reachable: boolean;
+  latencyMs: number | null;
+  method: 'tcp-connect';
+  host: string;
+  port: number;
+  error: string;
+}
+
 export async function startLocalDnsVpn(dnsServer: string): Promise<{ active: boolean; dnsServer?: string; scope?: string }> {
   if (!isNative()) return { active: false };
   return nativePlugin.startDnsVpn({ dnsServer });
@@ -137,6 +147,15 @@ export async function stopLocalDnsVpn(): Promise<{ active: boolean }> {
 export async function measureDnsLatency(dnsServer: string): Promise<RavenDnsLatency> {
   if (!isNative()) return { reachable: false, latencyMs: null, method: 'tcp-connect', port: 53, error: 'web-preview' };
   const result = await nativePlugin.measureDnsLatency({ dnsServer });
+  return { ...result, method: 'tcp-connect' };
+}
+
+/** Measures TCP connection establishment to a custom host and port on Android. */
+export async function measureEndpointLatency(host: string, port: number): Promise<RavenEndpointLatency> {
+  if (!isNative()) {
+    return { reachable: false, latencyMs: null, method: 'tcp-connect', host, port, error: 'web-preview' };
+  }
+  const result = await nativePlugin.measureEndpointLatency({ host, port });
   return { ...result, method: 'tcp-connect' };
 }
 

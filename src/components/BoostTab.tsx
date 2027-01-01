@@ -17,7 +17,15 @@ import {
   TrendingDown
 } from 'lucide-react';
 import { OptimizationEngineState, DnsPreset, LivePerformanceMetrics } from '../types';
-import { RavenDnsLatency, RavenPrivilegeMode } from '../utils/ravenNative';
+import { measureEndpointLatency, RavenDnsLatency, RavenEndpointLatency, RavenPrivilegeMode } from '../utils/ravenNative';
+import { STORAGE_KEYS, storage } from '../utils/storage';
+
+interface RelayProfile {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+}
 
 interface BoostTabProps {
   metrics: LivePerformanceMetrics;
@@ -54,6 +62,55 @@ export const BoostTab: React.FC<BoostTabProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<'anti_lag' | 'network'>('anti_lag');
   const [customDnsServer, setCustomDnsServer] = useState('');
+  const [relayProfiles, setRelayProfiles] = useState<RelayProfile[]>(() =>
+    storage.getItem<RelayProfile[]>(STORAGE_KEYS.RELAY_PROFILES, [])
+  );
+  const [activeRelayProfileId, setActiveRelayProfileId] = useState(() =>
+    storage.getString(STORAGE_KEYS.ACTIVE_RELAY_PROFILE_ID, '')
+  );
+  const [relayName, setRelayName] = useState('');
+  const [relayHost, setRelayHost] = useState('');
+  const [relayPort, setRelayPort] = useState('443');
+  const [relayLatency, setRelayLatency] = useState<RavenEndpointLatency | null>(null);
+  const [relayProbeError, setRelayProbeError] = useState('');
+  const [isMeasuringRelay, setIsMeasuringRelay] = useState(false);
+
+  const saveRelayProfiles = (profiles: RelayProfile[]) => {
+    setRelayProfiles(profiles);
+    storage.setItem(STORAGE_KEYS.RELAY_PROFILES, profiles);
+  };
+
+  const saveRelayProfile = () => {
+    const port = Number(relayPort);
+    if (!relayName.trim() || !relayHost.trim() || !Number.isInteger(port) || port < 1 || port > 65535) return;
+    const profile: RelayProfile = {
+      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      name: relayName.trim(),
+      host: relayHost.trim(),
+      port,
+    };
+    saveRelayProfiles([...relayProfiles, profile]);
+    setActiveRelayProfileId(profile.id);
+    storage.setString(STORAGE_KEYS.ACTIVE_RELAY_PROFILE_ID, profile.id);
+    setRelayLatency(null);
+    setRelayProbeError('');
+    setRelayName('');
+  };
+
+  const measureSelectedRelay = async () => {
+    const profile = relayProfiles.find((item) => item.id === activeRelayProfileId);
+    if (!profile || isMeasuringRelay) return;
+    setIsMeasuringRelay(true);
+    setRelayLatency(null);
+    setRelayProbeError('');
+    try {
+      setRelayLatency(await measureEndpointLatency(profile.host, profile.port));
+    } catch (error) {
+      setRelayProbeError(error instanceof Error ? error.message : 'TCP endpoint probe failed.');
+    } finally {
+      setIsMeasuringRelay(false);
+    }
+  };
 
   // Ping History Buffer (30 data points for 30 seconds)
   const [pingHistory, setPingHistory] = useState<number[]>([
@@ -408,7 +465,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
                 <span className="text-[10px] font-mono font-bold tracking-wider text-cyan-200">LOCAL DNS VPN</span>
                 <span className={`text-[9px] font-mono ${dnsVpnActive ? 'text-emerald-300' : 'text-slate-400'}`}>{dnsVpnActive ? 'ACTIVE · DNS ONLY' : 'NOT CONNECTED'}</span>
               </div>
-              <div className="text-[10px] text-slate-400">Only IPv4 UDP DNS queries to the selected resolver are routed through the local VPN. Other traffic is not proxied.</div>
+              <div className="text-[10px] text-slate-400">When a game is launched from RavenXD, only that app uses this DNS-only VPN route. Other apps stay on standard connectivity; non-DNS traffic is not proxied.</div>
               <div className="font-mono text-xs text-white">
                 TCP resolver connect: {dnsLatency?.reachable && dnsLatency.latencyMs !== null ? `${dnsLatency.latencyMs} ms` : 'Not measured'}
               </div>
@@ -475,6 +532,105 @@ export const BoostTab: React.FC<BoostTabProps> = ({
               </div>
               <p className="text-[9px] text-slate-500">IPv4 resolver only. The DNS VPN routes UDP/53 queries only.</p>
             </div>
+            <section className="rounded-xl border border-violet-500/25 bg-violet-950/15 p-3 space-y-3">
+              <div>
+                <h3 className="text-[10px] font-mono font-bold tracking-wider text-violet-200">CUSTOM GAMING RELAY / SERVER ENDPOINT</h3>
+                <p className="mt-1 text-[9px] text-slate-500">Save a host and TCP port, then measure connection-handshake latency from this device.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="col-span-2 text-[9px] font-mono text-slate-400">
+                  PROFILE NAME
+                  <input
+                    aria-label="Relay profile name"
+                    value={relayName}
+                    onChange={(event) => setRelayName(event.target.value)}
+                    placeholder="My game server"
+                    className="mt-1 w-full rounded-lg bg-black/40 border border-white/10 px-3 py-2 text-xs text-white font-mono outline-none focus:border-violet-500/50"
+                  />
+                </label>
+                <label className="text-[9px] font-mono text-slate-400">
+                  SERVER HOST
+                  <input
+                    aria-label="Relay server host"
+                    value={relayHost}
+                    onChange={(event) => setRelayHost(event.target.value)}
+                    placeholder="game.example.com"
+                    autoCapitalize="none"
+                    className="mt-1 w-full rounded-lg bg-black/40 border border-white/10 px-3 py-2 text-xs text-white font-mono outline-none focus:border-violet-500/50"
+                  />
+                </label>
+                <label className="text-[9px] font-mono text-slate-400">
+                  TCP PORT
+                  <input
+                    aria-label="Relay server port"
+                    type="number"
+                    min="1"
+                    max="65535"
+                    value={relayPort}
+                    onChange={(event) => setRelayPort(event.target.value)}
+                    className="mt-1 w-full rounded-lg bg-black/40 border border-white/10 px-3 py-2 text-xs text-white font-mono outline-none focus:border-violet-500/50"
+                  />
+                </label>
+              </div>
+              <button
+                disabled={!relayName.trim() || !relayHost.trim() || relayHost.trim().length > 253 || /\s/.test(relayHost) || !Number.isInteger(Number(relayPort)) || Number(relayPort) < 1 || Number(relayPort) > 65535}
+                onClick={saveRelayProfile}
+                className="w-full rounded-lg border border-violet-500/30 bg-violet-950/40 px-3 py-2 text-[10px] font-mono font-bold text-violet-200 disabled:opacity-40"
+              >SAVE ENDPOINT PROFILE</button>
+              {relayProfiles.length > 0 && (
+                <div className="space-y-2">
+                  {relayProfiles.map((profile) => {
+                    const selected = profile.id === activeRelayProfileId;
+                    return (
+                      <div key={profile.id} className={`flex items-center gap-2 rounded-lg border p-2 ${selected ? 'border-violet-500/50 bg-violet-950/30' : 'border-white/5 bg-black/20'}`}>
+                        <button
+                          onClick={() => {
+                            setActiveRelayProfileId(profile.id);
+                            storage.setString(STORAGE_KEYS.ACTIVE_RELAY_PROFILE_ID, profile.id);
+                            setRelayLatency(null);
+                            setRelayProbeError('');
+                          }}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <span className="block truncate text-xs font-semibold text-white">{profile.name}</span>
+                          <span className="block truncate font-mono text-[9px] text-slate-400">{profile.host}:{profile.port}</span>
+                        </button>
+                        <button
+                          aria-label={`Remove ${profile.name}`}
+                          onClick={() => {
+                            const remaining = relayProfiles.filter((item) => item.id !== profile.id);
+                            saveRelayProfiles(remaining);
+                            if (selected) {
+                              const nextId = remaining[0]?.id ?? '';
+                              setActiveRelayProfileId(nextId);
+                              storage.setString(STORAGE_KEYS.ACTIVE_RELAY_PROFILE_ID, nextId);
+                              setRelayLatency(null);
+                              setRelayProbeError('');
+                            }
+                          }}
+                          className="rounded-md px-2 py-1 text-[9px] text-slate-500 hover:text-rose-300"
+                        >REMOVE</button>
+                      </div>
+                    );
+                  })}
+                  <button
+                    disabled={!activeRelayProfileId || isMeasuringRelay}
+                    onClick={measureSelectedRelay}
+                    className="w-full rounded-lg border border-cyan-500/30 bg-cyan-950/40 px-3 py-2 text-[10px] font-mono font-bold text-cyan-200 disabled:opacity-40"
+                  >{isMeasuringRelay ? 'MEASURING TCP HANDSHAKE…' : 'MEASURE SELECTED ENDPOINT'}</button>
+                  {relayLatency && (
+                    <p className="text-[10px] font-mono text-slate-300">
+                      {relayLatency.error === 'web-preview'
+                        ? 'TCP handshake probing is available in the Android app.'
+                        : relayLatency.reachable && relayLatency.latencyMs !== null
+                          ? `TCP handshake to ${relayLatency.host}:${relayLatency.port}: ${relayLatency.latencyMs} ms`
+                          : `Endpoint unreachable (${relayLatency.error || 'connection failed'})`}
+                    </p>
+                  )}
+                  {relayProbeError && <p role="alert" className="text-[10px] text-rose-300">{relayProbeError}</p>}
+                </div>
+              )}
+            </section>
           </div>
 
           {/* Bottom Radar Animation Area */}

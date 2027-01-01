@@ -24,7 +24,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class LocalVpnDnsService extends VpnService {
     public static final String ACTION_START = "com.ravenxd.optimizer.DNS_START";
     public static final String ACTION_STOP = "com.ravenxd.optimizer.DNS_STOP";
+    public static final String ACTION_SET_TARGET_PACKAGE = "com.ravenxd.optimizer.DNS_SET_TARGET_PACKAGE";
     public static final String EXTRA_DNS = "dns_server";
+    public static final String EXTRA_TARGET_PACKAGE = "target_package";
+    private static final String PREFERENCES_NAME = "ravenxd_dns_vpn";
+    private static final String TARGET_PACKAGE_KEY = "target_package";
     private static final String CHANNEL_ID = "ravenxd_dns";
     private final AtomicBoolean running = new AtomicBoolean(false);
     private ParcelFileDescriptor tunnel;
@@ -36,7 +40,28 @@ public class LocalVpnDnsService extends VpnService {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_SET_TARGET_PACKAGE.equals(intent.getAction())) {
+            String targetPackageName = intent.getStringExtra(EXTRA_TARGET_PACKAGE);
+            if (targetPackageName == null || targetPackageName.trim().isEmpty()) {
+                getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE).edit().remove(TARGET_PACKAGE_KEY).apply();
+            } else {
+                getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE).edit()
+                        .putString(TARGET_PACKAGE_KEY, targetPackageName.trim()).apply();
+            }
+            if (running.get() && resolverAddress != null) {
+                try {
+                    establishTunnel();
+                } catch (Exception error) {
+                    stopTunnel();
+                    stopSelf();
+                }
+            } else {
+                stopSelf();
+            }
+            return START_NOT_STICKY;
+        }
         if (intent == null || ACTION_STOP.equals(intent.getAction())) {
+            getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE).edit().remove(TARGET_PACKAGE_KEY).apply();
             stopTunnel();
             stopSelf();
             return START_NOT_STICKY;
@@ -81,13 +106,18 @@ public class LocalVpnDnsService extends VpnService {
         if (tunnel != null) { try { tunnel.close(); } catch (Exception ignored) {} tunnel = null; }
         if (worker != null) { worker.interrupt(); worker = null; }
         InetAddress dns = InetAddress.getByName(resolverAddress);
-        tunnel = new Builder()
+        Builder builder = new Builder()
                 .setSession("RavenXD DNS")
                 .addAddress("10.231.0.1", 32)
                 .addDnsServer(dns)
                 .addRoute(dns, 32)
-                .setMtu(1500)
-                .establish();
+                .setMtu(1500);
+        String targetPackageName = getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
+                .getString(TARGET_PACKAGE_KEY, null);
+        if (targetPackageName != null && !targetPackageName.isEmpty()) {
+            builder.addAllowedApplication(targetPackageName);
+        }
+        tunnel = builder.establish();
         if (tunnel == null) throw new IllegalStateException("Android did not establish the DNS VPN interface.");
         running.set(true);
         active = true;

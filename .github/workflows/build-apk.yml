@@ -51,11 +51,36 @@ jobs:
           npx cap sync android
           node scripts/add-android-game-queries.mjs
           node scripts/install-raven-native-plugin.mjs
+          node scripts/configure-android-signing.mjs
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
-      - name: Build Debug APK
+      - name: Decode Android release keystore
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_ALIAS" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+              echo "Android signing secrets are unavailable; building a debug APK for this pull request."
+              exit 0
+            fi
+            echo "Android release signing secrets are required for non-PR builds." >&2
+            exit 1
+          fi
+          if [ "$ANDROID_KEYSTORE_ALIAS" != "dxnevar" ]; then
+            echo "ANDROID_KEYSTORE_ALIAS must be dxnevar."
+            exit 1
+          fi
+          mkdir -p android/app
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/ravenxd-release.jks
+          echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/android/app/ravenxd-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build Android APK
         run: |
           cd android
           chmod +x gradlew
@@ -84,7 +109,12 @@ jobs:
           }
           EOF
           for attempt in 1 2 3 4 5; do
-            if ./gradlew assembleDebug --no-daemon --init-script ../gradle-mirror.init.gradle; then
+            if [ -n "$ANDROID_KEYSTORE_PATH" ]; then
+              build_task=assembleRelease
+            else
+              build_task=assembleDebug
+            fi
+            if ./gradlew "$build_task" --no-daemon --init-script ../gradle-mirror.init.gradle; then
               exit 0
             fi
             if [ "$attempt" -lt 5 ]; then
@@ -99,4 +129,4 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: RavenXD-Optimizer-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/**/*.apk
